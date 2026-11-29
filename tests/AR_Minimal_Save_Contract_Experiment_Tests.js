@@ -33,9 +33,10 @@ function run(name, messages) {
   }, { timeout: 10000 });
 
   const scenario = context.character.scenario;
-  const match = scenario.match(/\[AR_MINIMAL_STATE\]\s*([\s\S]*?)\s*\[\/AR_MINIMAL_STATE\]/);
-  if (!match) throw new Error(name + ': minimal seed block was not injected');
-  const seed = JSON.parse(match[1]);
+  const start = scenario.lastIndexOf(START);
+  const end = start >= 0 ? scenario.indexOf(END, start + START.length) : -1;
+  if (start < 0 || end < 0) throw new Error(name + ': minimal seed block was not injected');
+  const seed = JSON.parse(scenario.slice(start + START.length, end).trim());
   const traceLine = logs.find(function (line) { return line.indexOf('[AR ENGINE TRACE v3] REPORT: ') === 0; });
   if (!traceLine) throw new Error(name + ': Engine trace v3 was not emitted');
   const trace = JSON.parse(traceLine.slice(traceLine.indexOf('REPORT: ') + 8));
