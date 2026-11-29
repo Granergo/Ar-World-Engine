@@ -45,7 +45,7 @@ The newest structurally valid assistant record is restored. A malformed or incom
 ## Installation and live test
 
 1. Create a **new, separate Advanced Script** for this experiment, or replace the script only in a dedicated test character. Do not overwrite the production script.
-2. Paste `script/AR_World_Engine_Advanced_Script.js` from this branch.
+2. Paste `experiments/AR_World_Engine_Minimal_Save_Experiment.js` from this branch.
 3. Disable any other AR World Engine copy on that test character. Keep the existing API Probe disabled unless you specifically need its history report; Engine Trace v3 is sufficient for this experiment.
 4. Start a fresh Test Chat with opening #8.
 5. Send a short first message. In the Engine trace, expect:
@@ -81,7 +81,7 @@ Do not use this result alone to conclude that the full AR state can be persisted
 Run:
 
 ```bash
-node --check script/AR_World_Engine_Advanced_Script.js
+node --check experiments/AR_World_Engine_Minimal_Save_Experiment.js
 node tests/AR_Minimal_Save_Contract_Experiment_Tests.js
 ```
 
