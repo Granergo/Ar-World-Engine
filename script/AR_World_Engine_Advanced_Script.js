@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3.2-STAGE0-ENGINE-TRACE-V1
+Build: 1.3.3.2-STAGE0-SAVE-TAIL-EXPERIMENT-V1
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -926,8 +926,10 @@ function autonomyInstructions(openingId) {
   var lore=activateLore(currentUserText,historyUserTexts,previous,messageCount);
   var stateJson=JSON.stringify(stateSummary(previous));
   var instructions=autonomyInstructions(openingId);
-  context.character.scenario += "\n\n"+instructions+"\n\n"+CFG.STATE_START+"\n"+stateJson+"\n"+CFG.STATE_END+"\n";
+  // Experiment B: keep all simulation/lore content first, then put the
+  // state contract and current ledger at the very end of scenario.
   if(lore.text) context.character.scenario += "\n[AR RECURSIVELY ACTIVATED LORE]\n"+lore.text+"\n[/AR RECURSIVELY ACTIVATED LORE]\n";
+  context.character.scenario += "\n\n"+instructions+"\n\n"+CFG.STATE_START+"\n"+stateJson+"\n"+CFG.STATE_END+"\n";
   if(CFG.DEBUG && typeof console!=="undefined" && console.log) {
     console.log("[AR Engine] direct="+lore.direct+" history="+lore.history+" active="+lore.count+" chars="+lore.chars+" state="+(restoredState?"restored":"initialized")+" opening="+openingId);
 
@@ -986,7 +988,7 @@ function autonomyInstructions(openingId) {
 
     var traceReport = {
       trace: "AR_ENGINE_TRACE_V1",
-      build: "1.3.3.2-STAGE0-ENGINE-TRACE-V1",
+      build: "1.3.3.2-STAGE0-SAVE-TAIL-EXPERIMENT-V1",
       timestamp_ms: (typeof Date !== "undefined" && Date.now) ? Date.now() : null,
       input: {
         message_count: chat.message_count === undefined ? null : chat.message_count,
