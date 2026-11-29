@@ -28,3 +28,5 @@ jobs:
         run: node tests/AR_Compact_Opening_Tests.js
       - name: Run state restoration regression tests
         run: node tests/AR_State_Restore_Canonical_Invariants_Tests.js
+      - name: Run minimal save-contract experiment tests
+        run: node tests/AR_Minimal_Save_Contract_Experiment_Tests.js
