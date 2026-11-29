@@ -117,7 +117,7 @@
     var blocks = [];
     var cursor = 0;
 
-    while (true) {
+    while (cursor < text.length) {
       var start = text.indexOf(STATE_START, cursor);
       if (start < 0) break;
       var end = text.indexOf(STATE_END, start + STATE_START.length);
