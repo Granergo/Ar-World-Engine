@@ -1,35 +1,56 @@
 # Ar World Engine
 
-A JanitorAI Advanced Script and hierarchical lorebook for the autonomous fantasy-world simulation **Ar**.
+**Ar World Engine** — проект автономной симуляции фэнтезийного мира Ar для JanitorAI. Он включает Advanced Script, иерархический лорбук, структуру состояния мира и персонажей, а также локальные тесты.
 
-> **Current import:** v1.3.2 Compact, State Output Fix.
+> **Текущая версия:** 1.3.2 Compact, исправление контракта вывода состояния.
 >
-> This repository is intentionally public, by the owner's choice. It contains the world lore and narrator-side facts, including hidden character and Aspect information. Anyone who can view the repository can read those facts.
+> Репозиторий публичный по решению владельца. В материалах содержатся сведения о мире, включая тайны персонажей и скрытые Аспекты. Любой посетитель GitHub может прочитать эти файлы.
 
-## Repository layout
+## Структура
 
-- `script/` — JanitorAI Advanced Script.
-- `lorebook/` — standalone hierarchical lorebook (236 entries). The script embeds an identical copy; the separate JSON is useful for external editing and backup.
-- `state/` — state schema and transition contract for world, scene, NPC and Aspect state.
-- `tests/` — local regression tests and alternative-opening initialization tests.
-- `docs/` — installation notes and integration report.
+- `script/` — основной JavaScript-код Advanced Script для JanitorAI.
+- `lorebook/` — отдельная JSON-копия иерархического лорбука (236 записей). Этот же массив встроен в Advanced Script.
+- `state/` — схема состояния мира, сцены, NPC и Аспектов, а также контракт переходов.
+- `tests/` — регрессионные тесты и тесты восьми альтернативных стартов.
+- `docs/` — инструкции установки и технический отчёт.
 
-## Install in JanitorAI
+## Как проект используется с JanitorAI
 
-1. Back up the currently installed Advanced Script and lorebook.
-2. Replace the entire Advanced Script with `script/AR_World_Engine_Advanced_Script.js`. Do not paste it on top of the old code.
-3. The script embeds its own lorebook. Import `lorebook/AR_Deep_Hierarchical_Lorebook.json` separately only when you also need a standalone copy in an external workflow.
-4. Test each alternative opening in a fresh Test Chat. Verify its initial region, whether the corridor girl is seeded, the relevant lore activation, and the final `[AR_STATE_JSON]` block after each assistant reply.
+GitHub здесь является **репозиторием исходников, историей версий и местом совместной разработки**. JanitorAI не загружает изменения из этого GitHub-репозитория автоматически. В песочнице Advanced Scripts нет обычного сетевого доступа, поэтому скрипт не может самостоятельно скачать свежую версию с GitHub.
 
-## State and privacy model
+Рабочий процесс такой:
 
-The Advanced Script restores the latest valid `[AR_STATE_JSON]` block from prior assistant messages, normalizes the state, injects one current ledger into the model context, and instructs the model to emit an updated ledger at the end of its reply. This is prompt-level persistence, not a server-side database. Continuity depends on the model producing valid state JSON on each turn.
+1. Разработка и проверка файлов ведутся в этом репозитории.
+2. После изменений создаётся Git-коммит с новой версией.
+3. Готовый файл Advanced Script переносится в редактор Scripts на JanitorAI.
+4. В JanitorAI запускается Test Chat и проверяется поведение сценариев, активация лора и восстановление состояния.
+5. Если тест выявил проблему, исправление вносится в исходники GitHub, проходит локальные проверки и переносится в JanitorAI следующей версией.
 
-The ledger is intentionally visible in generated assistant replies so the script can recover it from chat history. It can reveal narrator-side information, including hidden Aspect facts. There is no secure private-state channel in this version. The JanitorAI `scenario` field is prompt context, not private storage.
+### Установка Advanced Script
 
-## Local tests
+1. Сохрани резервную копию текущего скрипта и связанных настроек.
+2. На JanitorAI открой меню профиля → **Scripts** → создание нового скрипта типа **Advanced**. Если скрипт уже создан, открой его редактор.
+3. Полностью замени содержимое редактора текстом из `script/AR_World_Engine_Advanced_Script.js`. Не вставляй новый код поверх старого.
+4. Сохрани скрипт и назначь его нужному персонажу через элементы назначения скрипта на странице Scripts.
+5. Открой новый Test Chat и панель отладки. Проверь, что скрипт выполняется, корректно распознаёт выбранное начальное сообщение и добавляет актуальный контекст.
 
-Requires Node.js. Run from the repository root:
+### Как использовать отдельный JSON лорбука
+
+Основной Advanced Script **уже содержит встроенную копию** 236 записей и сам выбирает подходящие записи для добавления в контекст. Поэтому при штатной установке не нужно дополнительно подключать второй экземпляр того же лорбука: дублирование способно повторно добавить одни и те же сведения.
+
+Файл `lorebook/AR_Deep_Hierarchical_Lorebook.json` хранится отдельно для резервного копирования, редактирования и возможного переноса в визуальный режим Lorebooks. Если решим использовать визуальный лорбук JanitorAI вместо встроенного механизма, потребуется отдельно изменить Advanced Script, чтобы одна и та же информация не активировалась двумя системами одновременно. JanitorAI объявлял поддержку импорта существующих SillyTavern JSON lorebooks в режиме Lorebooks.
+
+## Состояние и ограничения приватности
+
+Advanced Script запускается заново при генерации каждого ответа. Он читает доступную историю чата, восстанавливает последнее корректное состояние из блока `[AR_STATE_JSON]`, нормализует его и добавляет актуальное состояние в `context.character.scenario`. Затем модели предлагается вернуть обновлённый блок в конце ответа.
+
+Это **контекстное сохранение через историю переписки**, а не серверная база данных. Непрерывность зависит от того, выдаёт ли модель корректный JSON на каждом ходе. Если блок пропущен или повреждён, восстановление состояния может ухудшиться.
+
+Поле `context.character.scenario` является частью контекста, передаваемого модели, а не приватным хранилищем. Блок состояния предназначен для воспроизведения в ответе, чтобы скрипт мог прочитать его на следующем ходу. Он может раскрыть игроку сведения, которые персонажи внутри повествования ещё не знают. В этой версии нет защищённого канала приватного состояния.
+
+## Локальные проверки
+
+Требуется Node.js. Команды выполняются из корневой папки репозитория:
 
 ```bash
 node --check script/AR_World_Engine_Advanced_Script.js
@@ -37,13 +58,13 @@ node tests/AR_Aspect_Integrated_Smoke_Tests.js
 node tests/AR_Compact_Opening_Tests.js
 ```
 
-These tests validate the script in a simulated context. They do not prove live JanitorAI model or renderer compliance. Verify state output in a live Test Chat.
+Локальные тесты проверяют код в имитированной среде. Они не заменяют проверку реального поведения модели и интерфейса JanitorAI. После каждой существенной версии необходим тестовый чат на самой платформе.
 
-## Current version
+## Текущая комплектация
 
-- Advanced Script: v1.3.2 Compact, State Output Fix.
-- Lorebook: 236 entries; standalone JSON matches the embedded script copy.
-- Regression tests: 20 cases.
-- Alternative opening tests: 8 scenarios.
+- Advanced Script: 1.3.2 Compact, State Output Fix.
+- Лорбук: 236 записей; отдельный JSON должен совпадать со встроенной копией.
+- Регрессионные проверки мира и Аспектов: 20 тестов.
+- Проверки инициализации альтернативных стартов: 8 тестов.
 
-See `docs/README_AR_Aspect_Integrated_v1.3.2_Compact.md` and `docs/AR_Aspect_Integration_Report_v1.3.2_Compact.md` for installation details and technical notes.
+Технические подробности установки и обновления см. в `docs/README_AR_Aspect_Integrated_v1.3.2_Compact.md` и `docs/AR_Aspect_Integration_Report_v1.3.2_Compact.md`.
