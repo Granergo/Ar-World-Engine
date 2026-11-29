@@ -402,7 +402,7 @@ function mergeCanonicalOpeningNpc(incoming, seeded, rawIncoming) {
   if (isUnknownField(n.base_appearance)) n.base_appearance = base.base_appearance;
   if (isUnknownField(n.current_region)) n.current_region = base.current_region;
   if (isUnknownField(n.current_location)) n.current_location = base.current_location;
-  if (isUnknownField(n.aspect_condition)) n.aspect_condition = base.aspect_condition;
+  // The opening girl is canonically an awakened Secret Aspect owner. Legacy top-level\n  // status values such as "unawakened" must never override this opening fact.\n  n.aspect_condition = base.aspect_condition;
   if (isUnknownField(n.language_state) || normalize(n.language_state) === "spirit only") n.language_state = base.language_state;
   if (isUnknownField(n.player_language_understanding) || normalize(n.player_language_understanding) === "no") {
     n.player_language_understanding = base.player_language_understanding;
@@ -897,7 +897,7 @@ function autonomyInstructions(openingId) {
     "Soul status changes only when an event establishes them. A destroyed soul never enters ordinary rebirth; a soul that becomes clean soul energy is no longer the same active NPC. FATE AXIS: On Fate awakening, move the owner permanently to the Eternity Axis and remove them from ordinary scenes; influence may be indirect, never physically present in ordinary Ar life. Before awakening, any guidance signs remain ambiguous.",
     "Continuity is mandatory: no silent reset of identity, injuries, items, bonds, events, time or knowledge. Preserve established facts and consequences."
   ];
-  if (openingId === "steppe_corridor") rules.push("OPENING GIRL: the corridor girl is an awakened Secret Aspect owner, but the player does not know this. Preserve her identity, Human Language fluency and unexplained access to a pre-existing corridor. Her name and mastery remain unknown.");
+  if (openingId === "steppe_corridor") {\n    rules.push("OPENING GIRL: the corridor girl is an awakened Secret Aspect owner, but the player does not know this. Preserve her identity, Human Language fluency and unexplained access to a pre-existing corridor. Her name and mastery remain unknown.");\n    rules.push("CANONICAL OPENING NPC ID: Serialize this girl with npc_id exactly \\"opening-steppe-girl\\" on every turn. A learned display name such as Lila belongs in name, never in npc_id. Legacy IDs such as lila_01 are input aliases only. Never downgrade her aspect_condition, Secret Aspect type, awakened stage, confirmed ownership, hidden disclosure, permanent mark, or Human Language fluency.");\n  }\n  rules.push("STATE VERSION OUTPUT: The final JSON version must match the current version in the injected state block, not an older version copied from chat history.");
   rules.push("FINAL OUTPUT REQUIREMENT: Put normal roleplay first. Then, as the final content of the actual assistant message, reproduce the state block using the exact opening and closing delimiters supplied in the context, with the complete updated compact JSON object between them. Do not place any text after the closing delimiter. This is the persistence record read on the next turn; without it, state changes may be lost. Do not expose narrator-only secrets in normal prose, but preserve the full state ledger inside this required block.");
   return rules.join("\n");
 }

@@ -115,6 +115,37 @@ cases.push(run('partial Lila record cannot downgrade Aspect or language state',m
     if(n.aspect_state.mark.exists!=='yes') e.push('permanent mark missing');
   }
 }));
+cases.push(run('exact live JanitorAI legacy Lila ledger preserves canonical facts and migrates the output contract', {
+  version:'AR_STATE_1_ASPECT_V13_2_COMPACT',
+  world:{...baseWorld,current_exact_location:'Moving across open steppe',
+    world_flags:['opening_scenario_active','opening_id:corridor_arrival']},
+  scene:{current_speaker:'Lila',current_listener:'player',active_speakers:['Lila'],
+    nearby_npcs:['Lila'],immediate_threats:[],current_goal:'travel to settlement',unresolved_events:[]},
+  npcs:[{id:'lila_01',name:'Lila',species:'spirit_humanoid',
+    appearance:'girl with animal ears and a narrow tail',
+    knowledge:['local steppe geography','nature of corridors'],
+    relationships:[],possessions:[],injuries:[],location:'steppe',status:'unawakened'}]
+}, {
+  check:(s,p,e)=>{
+    const n=s.npcs.find(x=>x.npc_id==='opening-steppe-girl');
+    if(!n) return e.push('legacy Lila record did not map to the canonical NPC');
+    if(s.version!=='AR_STATE_1_ASPECT_V13_3_1_COMPACT') e.push('current state version not emitted');
+    if(n.name!=='Lila') e.push('display name was not retained');
+    if(n.species!=='spirit_humanoid') e.push('species was not retained');
+    if(n.aspect_condition.indexOf('awakened Secret Aspect')<0) e.push('legacy top-level status overwrote canonical Aspect condition');
+    if(n.aspect_state.type!=='secret'||n.aspect_state.awakening!=='awakened'||n.aspect_state.ownership!=='confirmed') e.push('canonical Secret Aspect facts were downgraded');
+    if(n.aspect_state.disclosure!=='hidden'||n.aspect_state.mark.exists!=='yes') e.push('hidden disclosure or permanent mark was lost');
+    if(n.language_state!=='bilingual'||!n.npc_language_understanding.includes('Human Language')) e.push('Human Language fluency was lost');
+    if(!n.base_appearance.includes('animal ears')) e.push('legacy appearance was not migrated');
+    if(n.current_location==='unknown') e.push('legacy location was not migrated');
+    if(!n.known_information.includes('nature of corridors')) e.push('legacy knowledge was not migrated');
+    if(s.scene.current_speaker!=='opening-steppe-girl') e.push('current speaker was not canonicalized');
+    if(!s.scene.active_speakers.includes('opening-steppe-girl')) e.push('active speakers were not canonicalized');
+    if(!s.scene.nearby_npcs.includes('opening-steppe-girl')) e.push('nearby NPCs were not canonicalized');
+    if(!p.includes('npc_id exactly \\"opening-steppe-girl\\"')) e.push('canonical NPC ID output rule missing');
+    if(!p.includes('current version in the injected state block')) e.push('current state version output rule missing');
+  }
+}));
 cases.push(run('legacy alias mapping is scoped to the corridor opening',{
   version:'old',world:{...baseWorld,current_region:'City',world_flags:['opening_id:urban_cat_girl']},
   scene:{current_speaker:'Lila',current_listener:'player',active_speakers:[],nearby_npcs:[],
