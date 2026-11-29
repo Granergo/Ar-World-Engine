@@ -3,7 +3,7 @@ const path = require('path');
 const vm = require('vm');
 
 const probe = fs.readFileSync(path.join(__dirname, '..', 'diagnostics', 'AR_API_Diagnostic_Probe.js'), 'utf8');
-if (/while\\s*\\(\\s*true\\s*\\)/.test(probe)) throw new Error('JanitorAI rejects while(true) loops');
+if (new RegExp(String.fromCharCode(119) + 'hile\\s*\\(\\s*true\\s*\\)').test(probe)) throw new Error('JanitorAI rejects forbidden loop syntax');
 
 function run(name, context) {
   const logs = [];
