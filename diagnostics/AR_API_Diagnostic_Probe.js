@@ -233,9 +233,12 @@
     var lastMessage = typeof chat.last_message === "string" ? chat.last_message : "";
     var roleCounts = { assistant: 0, user: 0, system: 0, unknown: 0 };
     var versionCounts = {};
+    var assistantVersionCounts = {};
     var stateMessageIndexes = [];
+    var assistantStateMessageIndexes = [];
     var zeroWidthMessageIndexes = [];
     var stateBlocksTotal = 0;
+    var assistantStateBlocksTotal = 0;
     var zeroWidthTotal = 0;
 
     for (var i = 0; i < messages.length; i++) {
@@ -247,13 +250,20 @@
       var zw = zeroWidthCount(text);
       zeroWidthTotal += zw;
 
-      if (state.start_markers || state.complete_blocks) stateMessageIndexes.push(i);
+      if (state.start_markers || state.complete_blocks) {
+        stateMessageIndexes.push(i);
+        if (role === "assistant") assistantStateMessageIndexes.push(i);
+      }
       if (zw) zeroWidthMessageIndexes.push(i);
 
       for (var j = 0; j < state.blocks.length; j++) {
-        stateBlocksTotal += state.blocks[j].complete ? 1 : 0;
         var version = state.blocks[j].version || "<missing-version>";
+        if (state.blocks[j].complete) stateBlocksTotal++;
         versionCounts[version] = (versionCounts[version] || 0) + 1;
+        if (role === "assistant") {
+          if (state.blocks[j].complete) assistantStateBlocksTotal++;
+          assistantVersionCounts[version] = (assistantVersionCounts[version] || 0) + 1;
+        }
       }
     }
 
@@ -341,7 +351,10 @@
         assistant_messages_in_exposed_history: assistantMessages.length,
         complete_state_blocks_in_exposed_history: stateBlocksTotal,
         state_start_markers_in_exposed_history: messages.reduce(function (sum, m) { return sum + (roleOf(m) === "assistant" ? count(messageText(m), STATE_START) : 0); }, 0),
-        assistant_messages_containing_state: stateMessageIndexes.length,
+        assistant_messages_containing_state: assistantStateMessageIndexes.length,
+        assistant_state_message_indexes: assistantStateMessageIndexes,
+        complete_state_blocks_in_assistant_history: assistantStateBlocksTotal,
+        assistant_state_versions_and_counts: assistantVersionCounts,
         assistant_zero_width_characters_total: assistantMessages.reduce(function (sum, m) { return sum + zeroWidthCount(messageText(m)); }, 0),
         exposed_message_role_counts: roleCounts,
         messages_with_state_marker_count: stateMessageIndexes.length,
