@@ -10,7 +10,7 @@ User configuration:
 Activation engine 1.1.0 plus author-confirmed Aspect framework: primary-key matching, secondary context filters, probability/minMessages gates, region/context anchors, restricted-fact safeguards, upward-only hierarchy traversal, per-NPC Aspect continuity, daily-life use, qualitative soul-energy costs, permanent Forest-bond weakening, third-hand mastery, and Fate/Eternity-axis handling.
 The visible state block remains intentionally transparent for this version. A truly private hidden-state channel is not implemented; see README for the limitation.
 Important: JanitorAI scripts are stateless. State persists only when the model reproduces
-the visible [AR_STATE_JSON] block at the end of its response.
+the visible state block at the end of its response. The Stage 0 minimal-save experiment replaces the full ledger with a tiny diagnostic record.
 */
 var CFG = {
   VERSION: "AR_STATE_1_ASPECT_V13_3_2_COMPACT",
@@ -74,6 +74,8 @@ function scanMinimalSaveHistory(messages) {
     valid_blocks: 0,
     invalid_blocks: 0,
     incomplete_blocks: 0,
+    sequence_mismatches: 0,
+    sequence_mismatch_details: [],
     latest_valid_state: null,
     latest_valid_message_index: null
   };
@@ -85,6 +87,7 @@ function scanMinimalSaveHistory(messages) {
     }
     return count;
   }
+  var previousValidTurn = null;
   for (var i = 0; i < messages.length; i++) {
     var message = messages[i] || {};
     if (message.is_bot === false || message.is_user === true) continue;
@@ -125,6 +128,18 @@ function scanMinimalSaveHistory(messages) {
       report.invalid_blocks++;
       continue;
     }
+    var expectedTurn = previousValidTurn === null ? 1 : previousValidTurn + 1;
+    if (parsed.turn !== expectedTurn) {
+      report.sequence_mismatches++;
+      if (report.sequence_mismatch_details.length < 5) {
+        report.sequence_mismatch_details.push({
+          message_index: i,
+          expected_turn: expectedTurn,
+          observed_turn: parsed.turn
+        });
+      }
+    }
+    previousValidTurn = parsed.turn;
     report.valid_blocks++;
     report.latest_valid_state = {
       version: parsed.version,
@@ -961,7 +976,7 @@ function autonomyInstructions(openingId, minimalSaveTurn) {
     "[AR WORLD ENGINE: COMPACT SIMULATION RULES]",
     "Canon in activated lore outranks improvisation. Unknown facts remain unknown; loaded lore is not automatically known to NPCs or the player.",
     (CFG.MINIMAL_SAVE_EXPERIMENT
-      ? "MINIMAL SAVE CONTRACT: This diagnostic build tests only a tiny persistence record. End every assistant reply with one [AR_MINIMAL_STATE] block containing exactly three JSON keys: version, turn, marker. Use version \"" + CFG.MINIMAL_SAVE_VERSION + "\" and marker \"" + CFG.MINIMAL_SAVE_MARKER + "\" exactly. Set turn to the seed turn shown below plus one; the first reply must use turn 1. Do not add keys, use Markdown fences, or output [AR_STATE_JSON]."
+      ? "MINIMAL SAVE CONTRACT: This diagnostic build tests only a tiny persistence record. End every assistant reply with one [AR_MINIMAL_STATE] block containing exactly three JSON keys: version, turn, marker. Use version \"" + CFG.MINIMAL_SAVE_VERSION + "\" and marker \"" + CFG.MINIMAL_SAVE_MARKER + "\" exactly. The current seed turn is " + minimalSaveTurn + "; the required output turn is exactly " + (minimalSaveTurn + 1) + ". Do not add keys, use Markdown fences, or output [AR_STATE_JSON]."
       :     "MANDATORY SAVE CONTRACT: The actual assistant reply is incomplete unless it ends with one updated state block using the exact start/end delimiters shown around the ledger in the supplied context. Write the delimiters and full compact JSON into the reply itself; having a state block in the injected scenario or debug context does NOT count. Never omit, summarize, hide, or put the block in a Markdown code fence. Preserve all unchanged fields and values; update only changes supported by this turn. The block must contain valid JSON with the existing schema and version."),
     "Run a causal living world: NPCs work, rest, travel, pursue goals, conceal information, disagree and make mistakes according to their resources, beliefs, personality, culture and knowledge. Off-screen events advance only when time and circumstances support them. Do not narrate the player's thoughts or unperformed actions.",
     "Track time and day count from actions and elapsed time; do not jump time without cause. Weather changes gradually and independently of location. A destination is not reached until arrival is narrated. Keep region, settlement type/name and exact location distinct.",
@@ -1149,6 +1164,9 @@ function autonomyInstructions(openingId, minimalSaveTurn) {
         minimal_save_valid_blocks_in_history: minimalSaveHistory.valid_blocks,
         minimal_save_invalid_blocks_in_history: minimalSaveHistory.invalid_blocks,
         minimal_save_incomplete_blocks_in_history: minimalSaveHistory.incomplete_blocks,
+        minimal_save_sequence_mismatches: minimalSaveHistory.sequence_mismatches,
+        minimal_save_sequence_mismatch_details: minimalSaveHistory.sequence_mismatch_details,
+        minimal_save_expected_next_turn: minimalSaveSeedTurn + 1,
         minimal_save_latest_valid_message_index: minimalSaveHistory.latest_valid_message_index,
         canonical_state_persistence_suspended: !!CFG.MINIMAL_SAVE_EXPERIMENT
       },
