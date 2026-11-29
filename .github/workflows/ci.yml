@@ -1,0 +1,26 @@
+name: Ar World Engine checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  node-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Advanced Script syntax
+        run: node --check script/AR_World_Engine_Advanced_Script.js
+      - name: Run Aspect integration smoke tests
+        run: node tests/AR_Aspect_Integrated_Smoke_Tests.js
+      - name: Run opening scenario tests
+        run: node tests/AR_Compact_Opening_Tests.js
+      - name: Run state restoration regression tests
+        run: node tests/AR_State_Restore_Canonical_Invariants_Tests.js
