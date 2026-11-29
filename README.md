@@ -61,7 +61,8 @@ Advanced Script запускается заново при генерации к
 ```bash
 node --check script/AR_World_Engine_Advanced_Script.js
 node tests/AR_Aspect_Integrated_Smoke_Tests.js
-node tests/AR_Compact_Opening_Tests.js\nnode tests/AR_State_Restore_Canonical_Invariants_Tests.js
+node tests/AR_Compact_Opening_Tests.js
+node tests/AR_State_Restore_Canonical_Invariants_Tests.js
 ```
 
 Локальные тесты проверяют код в имитированной среде. Они не заменяют проверку реального поведения модели и интерфейса JanitorAI. После каждой существенной версии необходим тестовый чат на самой платформе.
