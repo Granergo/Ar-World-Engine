@@ -190,9 +190,14 @@
       ? scenario.slice(stateStartIndex + STATE_START.length, stateEndIndex).trim() : "";
     var parsed = null;
     var parseError = null;
+    var parseSucceeded = false;
     if (complete) {
-      try { parsed = JSON.parse(rawJson); }
-      catch (e) { parseError = String(e && e.message ? e.message : e); }
+      try {
+        parsed = JSON.parse(rawJson);
+        parseSucceeded = true;
+      } catch (e) {
+        parseError = String(e && e.message ? e.message : e);
+      }
     }
 
     var isObject = !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
@@ -238,7 +243,7 @@
         start_index: stateStartIndex >= 0 ? stateStartIndex : null,
         end_index: stateEndIndex >= 0 ? stateEndIndex : null,
         json_length: rawJson.length,
-        json_parse_success: !!parsed,
+        json_parse_success: parseSucceeded,
         parse_error: parseError,
         version: isObject && parsed.version !== undefined ? parsed.version : null,
         root_keys: isObject ? keysOf(parsed) : [],
