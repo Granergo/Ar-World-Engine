@@ -62,7 +62,7 @@ const context = {
       { is_bot: true, date: '2026-11-29T10:00:00.000Z', message: 'In a modern metropolis, you follow a strange girl through an impossible corridor into the Steppe; the corridor vanishes.' },
       { is_bot: false, date: '2026-11-29T10:01:00.000Z', message: 'Where am I?' },
       { is_bot: true, date: '2026-11-29T10:02:00.000Z', message: legacyBlock },
-      { is_bot: false, date: '2026-11-29T10:03:00.000Z', message: 'I follow Lila.\u200B' },
+      { is_bot: false, date: '2026-11-29T10:03:00.000Z', message: 'User quote: [AR_STATE_JSON]{"version":"USER_SUPPLIED_BLOCK"}[/AR_STATE_JSON] I follow Lila.\u200B' },
       { is_bot: true, date: '2026-11-29T10:04:00.000Z', message: canonicalBlock }
     ]
   }
@@ -70,9 +70,12 @@ const context = {
 
 const report = run('legacy-and-canonical-ledgers', context);
 assert(report.chat.last_messages_length === 5, 'history length mismatch');
-assert(report.history_state_scan.complete_state_blocks_in_exposed_history === 2, 'state block count mismatch');
+assert(report.history_state_scan.complete_state_blocks_in_exposed_history === 3, 'all-role state block count mismatch');
+assert(report.history_state_scan.complete_state_blocks_in_assistant_history === 2, 'assistant state block count mismatch');
+assert(report.history_state_scan.assistant_messages_containing_state === 2, 'user-supplied state marker counted as assistant state');
 assert(report.history_state_scan.state_versions_and_counts.AR_STATE_1_ASPECT_V13_2_COMPACT === 1, 'legacy version not detected');
 assert(report.history_state_scan.state_versions_and_counts.AR_STATE_1_ASPECT_V13_3_2_COMPACT === 1, 'canonical version not detected');
+assert(report.history_state_scan.assistant_state_versions_and_counts.USER_SUPPLIED_BLOCK === undefined, 'user-supplied version leaked into assistant counts');
 assert(report.history_state_scan.requested_version_found === true, 'current version marker not detected');
 assert(report.opening_detection.first_assistant_found === true, 'first assistant not detected');
 assert(report.opening_detection.first_assistant_equals_character_greeting === true, 'greeting/history comparison failed');
