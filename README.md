@@ -2,7 +2,7 @@
 
 **Ar World Engine** — проект автономной симуляции фэнтезийного мира Ar для JanitorAI. Он включает Advanced Script, иерархический лорбук, структуру состояния мира и персонажей, а также локальные тесты.
 
-> **Текущая версия:** 1.3.2 Compact, исправление контракта вывода состояния.
+> **Текущая версия:** 1.3.3 Compact, восстановление состояния и защита канонической идентичности NPC.
 >
 > Репозиторий публичный по решению владельца. В материалах содержатся сведения о мире, включая тайны персонажей и скрытые Аспекты. Любой посетитель GitHub может прочитать эти файлы.
 
@@ -61,14 +61,14 @@ Advanced Script запускается заново при генерации к
 ```bash
 node --check script/AR_World_Engine_Advanced_Script.js
 node tests/AR_Aspect_Integrated_Smoke_Tests.js
-node tests/AR_Compact_Opening_Tests.js
+node tests/AR_Compact_Opening_Tests.js\nnode tests/AR_State_Restore_Canonical_Invariants_Tests.js
 ```
 
 Локальные тесты проверяют код в имитированной среде. Они не заменяют проверку реального поведения модели и интерфейса JanitorAI. После каждой существенной версии необходим тестовый чат на самой платформе.
 
 ## Текущая комплектация
 
-- Advanced Script: 1.3.2 Compact, State Output Fix.
+- Advanced Script: 1.3.3 Compact, State Restore / NPC Identity / Canonical Invariants.
 - Лорбук: 236 записей; отдельный JSON должен совпадать со встроенной копией.
 - Регрессионные проверки мира и Аспектов: 20 тестов.
 - Проверки инициализации альтернативных стартов: 8 тестов.
