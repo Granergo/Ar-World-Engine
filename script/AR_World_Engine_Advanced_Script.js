@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3.2-STAGE0-ENGINE-TRACE-V1
+Build: 1.3.3.2-STAGE0-ENGINE-HISTORY-PARITY-V2
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -984,13 +984,55 @@ function autonomyInstructions(openingId) {
     var traceSuffixLength = traceStateEnd >= 0
       ? traceScenario.length - (traceStateEnd + CFG.STATE_END.length) : null;
 
+    var traceRoleCounts = {
+      is_bot_true: 0,
+      is_bot_false: 0,
+      role_assistant: 0,
+      role_user: 0,
+      role_system: 0,
+      unknown: 0
+    };
+    var traceHistoryFingerprint = messages.map(function(item, index) {
+      item = item || {};
+      var itemText = str(item.message);
+      var roleValue = str(item.role);
+      if (item.is_bot === true) traceRoleCounts.is_bot_true++;
+      else if (item.is_bot === false) traceRoleCounts.is_bot_false++;
+      if (roleValue === "assistant") traceRoleCounts.role_assistant++;
+      else if (roleValue === "user") traceRoleCounts.role_user++;
+      else if (roleValue === "system") traceRoleCounts.role_system++;
+      else if (item.is_bot !== true && item.is_bot !== false) traceRoleCounts.unknown++;
+
+      return {
+        index: index,
+        is_bot_type: typeof item.is_bot,
+        is_bot: item.is_bot === undefined ? null : item.is_bot,
+        role_type: typeof item.role,
+        role: roleValue || null,
+        date: str(item.date).slice(0, 48) || null,
+        message_type: typeof item.message,
+        message_length: itemText.length,
+        assistant_preview: item.is_bot === true
+          ? itemText.replace(/\\s+/g, " ").slice(0, 140)
+          : "<body omitted>"
+      };
+    });
+    var traceLastHistoryText = messages.length ? str((messages[messages.length - 1] || {}).message) : "";
+    var traceChatLastMessage = str(chat.last_message);
+    var traceHistoryTailMatchesLastMessage = !!traceLastHistoryText &&
+      !!traceChatLastMessage && traceLastHistoryText === traceChatLastMessage;
+
     var traceReport = {
-      trace: "AR_ENGINE_TRACE_V1",
-      build: "1.3.3.2-STAGE0-ENGINE-TRACE-V1",
+      trace: "AR_ENGINE_TRACE_V2",
+      build: "1.3.3.2-STAGE0-ENGINE-HISTORY-PARITY-V2",
       timestamp_ms: (typeof Date !== "undefined" && Date.now) ? Date.now() : null,
       input: {
         message_count: chat.message_count === undefined ? null : chat.message_count,
         last_messages_length: messages.length,
+        history_role_counts: traceRoleCounts,
+        history_tail_matches_chat_last_message: traceHistoryTailMatchesLastMessage,
+        chat_last_message_length: traceChatLastMessage.length,
+        history_fingerprint: traceHistoryFingerprint,
         assistant_messages_seen_by_engine: traceAssistantCount,
         first_is_bot_message_index: traceFirstAssistantIndex >= 0 ? traceFirstAssistantIndex : null,
         first_is_bot_message_length: traceFirstAssistantText.length,
@@ -1024,6 +1066,6 @@ function autonomyInstructions(openingId) {
         generated_state_json_length: stateJson.length
       }
     };
-    console.log("[AR ENGINE TRACE v1] REPORT: " + JSON.stringify(traceReport));
+    console.log("[AR ENGINE TRACE v2] REPORT: " + JSON.stringify(traceReport));
   }
 })();
