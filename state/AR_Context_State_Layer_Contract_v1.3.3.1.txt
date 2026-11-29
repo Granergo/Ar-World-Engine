@@ -1,0 +1,49 @@
+AR CONTEXT / STATE LAYER CONTRACT v1.3.3.1
+
+STATE LEVELS
+WORLD: current_region, current_settlement_type/name/exact location, time, weather, ongoing events, factions, world flags.
+SCENE: exact speaker/listener, active speakers, nearby NPCs, threats, current goal, unresolved events.
+NPC: identity-bound appearance, languages, relationships, knowledge/beliefs, body and needs, soul energy, aspect state, possessions, goals, schedule, location.
+
+ASPECT STATE
+- The only actual Aspect stages are unawakened and awakened. "unknown" means insufficient evidence, not a third stage.
+- Each spirit/soul has at most one Aspect; it is not inherited. Humans cannot possess one. Do not assign a type merely because a new NPC appears.
+- Before awakening, indirect signs can suggest but do not prove a likely type. True type is determined only at awakening by the restricted Fate/Eternity mechanism; before that, clues remain suspected_type and are not confirmed type.
+- All capability domains are available in principle after awakening. Mastery describes control of the "third hand" (novice, experienced, master), not locked power tiers.
+- Every awakened Elemental, Secret, and Soul Aspect leaves a permanent mark; Fate leaves no mark. Mark glows during use; brightness tracks force. Excessive use can enlarge it; larger marks cause more pain.
+- Aspect use drains soul energy and weakens the Forest bond in proportion to force, duration, frequency. Once lost, the bond cannot be restored. Do not invent numeric costs.
+- During sleep, the Forest replenishes soul energy only while the connection remains. Soul potions, soul-energy artifacts, or a Soul Aspect owner can replenish energy but never restore the bond.
+- Ordinary overuse first causes unconsciousness. Extremely high use compressed into a very short time may destroy the soul permanently. Record only actual use and causally supported consequences.
+- Normal death returns the soul to the Forest; identity eventually dissolves into clean soul energy. Soul Aspect/artifacts can alter, steal, seal, or destroy a soul; destruction interrupts normal rebirth.
+- A Fate Aspect awakening transfers its owner to the Eternity Axis permanently. They cannot return to ordinary Ar time and must not be staged as physically present in regular Ar scenes.
+- Current opening girl is an established awakened Secret Aspect owner. The player is initially unaware. Her name and individual mastery remain unknown.
+
+PERSISTENCE / PRIVACY
+The script reads the previous assistant message's [AR_STATE_JSON] block and asks the model to reproduce an updated block. This is prompt-level state persistence, not an independent database. The current state block is visible and therefore hidden narrator facts inside it are meta-visible to the user. A secure private-state channel is not implemented in this version; future private-state encoding would only be obfuscation unless JanitorAI provides a true private field.
+
+CONTINUITY RULES
+1. Arrive before changing location; separate region/settlement/exact location.
+2. Keep knowledge and secrets audience-specific.
+3. An established awakened Aspect should be considered during relevant ordinary actions, not only when named; use selectively when causally useful.
+4. Apply regional norms: magic is strongly restricted in traditional villages, while distant regions commonly integrate elemental Aspects in work and use local ranks/licences.
+5. Unknown type is not absent and must never be invented merely to fill empty state.
+6. A latent Fate Aspect may create ambiguous signs before awakening; when it awakens, the owner permanently leaves the ordinary time axis.
+
+
+ASPECT CANON
+- Exactly two Aspect stages: unawakened and awakened; unknown is an evidence state, not a stage.
+- True Aspect type is determined only when awakening occurs. Before awakening, store likely type only as suspected_type.
+- Every ability domain becomes available at awakening; mastery governs control like a third hand, not unlocking powers.
+- Awakened Elemental, Secret, and Soul Aspects leave a permanent mark; Fate leaves no mark.
+- Aspect use weakens the Forest bond by force, duration, and frequency. Lost bond never returns. Costs are qualitative.
+- Soul status is updated only after an event establishes the change. Permanently destroyed souls do not enter ordinary rebirth.
+- Awakened Fate Aspect owners leave ordinary time for Eternity Axis and cannot return.
+- The visible state block is a deliberate meta-spoiler under current Option A; private hidden-state storage is not implemented.
+
+STATE RESTORATION / NPC IDENTITY (v1.3.3.1)
+- Opening IDs are validated against the supported opening list. The legacy value corridor_arrival is migrated to steppe_corridor; unknown IDs do not override the first assistant greeting.
+- The corridor girl's canonical NPC ID is opening-steppe-girl. Within this opening only, lila_01, Lila, and recognized corridor-girl aliases resolve to that ID.
+- The seeded opening NPC and the latest generated NPC record are merged, not replaced. Empty NPC arrays cannot delete the canonical opening character.
+- Established opening facts are protected from missing, unknown, or contradictory generated fields: awakened Secret Aspect ownership, hidden disclosure, permanent mark, and Human Language capability.
+- Legacy aliases appearance, location, knowledge, and status are migrated. Species and relationship notes are retained as state fields.
+- Missing numeric relationship metrics default to neutral zero for ordinary NPCs; missing metrics on seeded NPCs preserve the seeded starting values.

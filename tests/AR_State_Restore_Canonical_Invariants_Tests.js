@@ -10,7 +10,7 @@ const baseWorld = {
   world_flags:['opening_scenario_active','opening_id:corridor_arrival']
 };
 function makeState(npcs,flags) {
-  return {version:'AR_STATE_1_ASPECT_V13_2_COMPACT',
+  return {version:'AR_STATE_1_ASPECT_V13_3_1_COMPACT',
     world:{...baseWorld,world_flags:flags||baseWorld.world_flags},
     scene:{current_speaker:'Lila',current_listener:'player',active_speakers:['lila_01'],
       nearby_npcs:['lila_01'],immediate_threats:[],current_goal:'guide player to settlement',unresolved_events:[]},
@@ -26,9 +26,9 @@ function run(name,state,options={}) {
         mark:{exists:'yes',size:'large after established growth',appearance:'permanent Secret Aspect mark',
           colour:'established Secret spectrum',growth_history:['mark enlarged after use']}
       }}],['opening_scenario_active','opening_id:corridor_arrival']);
-      messages.push({is_bot:true,is_user:false,message:'[AR_STATE_JSON]\\n'+JSON.stringify(prior)+'\\n[/AR_STATE_JSON]'});
+      messages.push({is_bot:true,is_user:false,message:'[AR_STATE_JSON]\n'+JSON.stringify(prior)+'\n[/AR_STATE_JSON]'});
     }
-    messages.push({is_bot:true,is_user:false,message:'[AR_STATE_JSON]\\n'+JSON.stringify(state)+'\\n[/AR_STATE_JSON]'});
+    messages.push({is_bot:true,is_user:false,message:'[AR_STATE_JSON]\n'+JSON.stringify(state)+'\n[/AR_STATE_JSON]'});
     messages.push({is_bot:false,is_user:true,message:'Show me the way.'});
   } else {
     messages.push({is_bot:false,is_user:true,message:'Where are we?'});
@@ -37,7 +37,7 @@ function run(name,state,options={}) {
     chat:{last_message:'Show me the way.',message_count:messages.length,last_messages:messages}};
   vm.runInNewContext(script,{context,console:{log(){}},Math,JSON,Object,Array,String,Number,RegExp,Date,parseInt,parseFloat,isNaN,isFinite},{timeout:10000});
   const scenario=context.character.scenario;
-  const match=scenario.match(/\\[AR_STATE_JSON\\]\\s*([\\s\\S]*?)\\s*\\[\\/AR_STATE_JSON\\]/);
+  const match=scenario.match(/\[AR_STATE_JSON\]\s*([\s\S]*?)\s*\[\/AR_STATE_JSON\]/);
   if(!match) throw new Error(name+': injected state block not found');
   const parsed=JSON.parse(match[1]),errors=[];
   try { if(options.check) options.check(parsed,scenario,errors); }
@@ -85,6 +85,8 @@ cases.push(run('Lila alias merges into canonical opening girl and restores immut
     if(!n.known_information.includes('local steppe geography')) e.push('legacy knowledge alias not migrated');
     if(!n.known_information.includes('Lila offered to guide the human')) e.push('new knowledge not retained');
     if(!n.base_appearance.includes('animal ears')) e.push('legacy appearance alias not migrated');
+    if(n.species!=='spirit_humanoid') e.push('species field was not retained');
+    if(n.fear!==0) e.push('explicit fear value should remain zero');
     if(n.current_location==='unknown') e.push('legacy location alias not migrated');
     if(s.scene.active_speakers.includes('lila_01')) e.push('legacy scene ID remains');
     if(!s.scene.active_speakers.includes('opening-steppe-girl')) e.push('scene speaker ID not canonicalized');

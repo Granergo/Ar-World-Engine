@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3-STATE-RESTORE-NPC-CANONICAL-INVARIANTS
+Build: 1.3.3.1-STATE-RESTORE-NPC-CANONICAL-INVARIANTS
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -13,7 +13,7 @@ Important: JanitorAI scripts are stateless. State persists only when the model r
 the visible [AR_STATE_JSON] block at the end of its response.
 */
 var CFG = {
-  VERSION: "AR_STATE_1_ASPECT_V13_3_COMPACT",
+  VERSION: "AR_STATE_1_ASPECT_V13_3_1_COMPACT",
   WINDOW_DEPTH: 8,
   MAX_NPCS: 8,
   MAX_LORE_ENTRIES: 16,
@@ -207,6 +207,7 @@ function defaultState(openingId) {
   state.npcs.push({
       npc_id: "opening-steppe-girl",
       name: "unnamed young spirit girl",
+      species: "spirit_humanoid",
       base_appearance: "young spirit girl; exact stable appearance details are not established",
       current_appearance: "no Aspect glow observed unless she uses her Aspect",
       current_region: "Steppe",
@@ -391,10 +392,12 @@ function isUnknownField(value) {
 function mergeStringLists(primary, secondary, max) {
   return cleanList(arr(primary).concat(arr(secondary)), max);
 }
-function mergeCanonicalOpeningNpc(incoming, seeded) {
+function mergeCanonicalOpeningNpc(incoming, seeded, rawIncoming) {
   var base = normalizeNpc(seeded, "steppe_corridor");
+  rawIncoming = rawIncoming || {};
   var n = Object.assign({}, base, incoming);
   n.npc_id = base.npc_id;
+  if (isUnknownField(n.species)) n.species = base.species;
   if (isUnknownField(n.name)) n.name = base.name;
   if (isUnknownField(n.base_appearance)) n.base_appearance = base.base_appearance;
   if (isUnknownField(n.current_region)) n.current_region = base.current_region;
@@ -409,6 +412,9 @@ function mergeCanonicalOpeningNpc(incoming, seeded) {
   n.known_information = mergeStringLists(base.known_information, n.known_information, 20);
   n.beliefs = mergeStringLists(base.beliefs, n.beliefs, 12);
   n.goals = mergeStringLists(base.goals, n.goals, 8);
+  ["trust","familiarity","affection","suspicion","fear","respect"].forEach(function(key) {
+    if (rawIncoming[key] === undefined || rawIncoming[key] === null || rawIncoming[key] === "") n[key] = base[key];
+  });
 
   var seededAspect = base.aspect_state || {};
   var incomingAspect = n.aspect_state || {};
@@ -445,6 +451,8 @@ function normalizeNpc(n, openingId) {
   return {
     npc_id: canonicalNpcId(n, openingId),
     name: str(n.name, "unknown").slice(0,80),
+    species: str(n.species || n.race || n.kind, "unknown").slice(0,80),
+    relationships: cleanList(n.relationships,12),
     base_appearance: str(n.base_appearance || n.appearance, "unknown").slice(0,300),
     current_appearance: str(n.current_appearance, "unchanged").slice(0,300),
     current_region: str(n.current_region || n.region, "unknown").slice(0,100),
@@ -504,7 +512,8 @@ function normalizeState(s, openingId) {
     for (var i=0;i<incoming.length;i++) {
       if (incoming[i].npc_id === seed.npc_id) { match = incoming[i]; break; }
     }
-    mergedNpcs.push(match && seed.npc_id === "opening-steppe-girl" ? mergeCanonicalOpeningNpc(match, seed) : (match || seed));
+    var rawMatch = arr(s.npcs).filter(function(rawNpc){return canonicalNpcId(rawNpc, openingId) === seed.npc_id;})[0] || {};
+    mergedNpcs.push(match && seed.npc_id === "opening-steppe-girl" ? mergeCanonicalOpeningNpc(match, seed, rawMatch) : (match || seed));
   });
   incoming.forEach(function(n) {
     if (!seededIds[n.npc_id]) {
