@@ -51,6 +51,35 @@ In a new Test Chat using opening #8 (the corridor opening):
 
 If the marker remains in last_messages but is not visible in the UI, the UI and script-visible history are different representations. If it is absent, this proves only that the marker is absent from the array exposed on that run. It does not prove that no server-side record exists.
 
+## Canonical state shape in engine 1.3.3.2
+
+The complete ledger emitted by the current engine is a three-level object:
+
+```json
+{
+  "version": "AR_STATE_1_ASPECT_V13_3_2_COMPACT",
+  "world": {},
+  "scene": {},
+  "npcs": [
+    {
+      "npc_id": "opening-steppe-girl",
+      "aspect_state": {
+        "type": "secret",
+        "ownership": "confirmed",
+        "awakening": "awakened",
+        "disclosure": "hidden"
+      }
+    }
+  ]
+}
+```
+
+The actual ledger includes the complete world, scene, and NPC fields; the example above is schematic only. In the current source, stateSummary() serializes version, world, scene, and npcs at the root. The opening corridor girl is an item in the npcs array.
+
+Important: an Aspect-only object whose root contains npc_id and aspect_state is not the complete current 1.3.3.2 ledger. The current extractState() accepts a state only when world, scene, and an npcs array are present. The probe reports root_aspect_state as a distinct observed schema family, but detection by the probe does not mean that the main engine can restore it.
+
+Therefore, do not use the shortened root-level Aspect object as the acceptance criterion for the current complete state output unless the state contract and restoration code are deliberately changed in a separate task. For this version, verify the four Aspect fields inside the NPC object with npc_id exactly opening-steppe-girl.
+
 ## Reroll
 
 1. Obtain a response with a known state block and save a diagnostic report.
