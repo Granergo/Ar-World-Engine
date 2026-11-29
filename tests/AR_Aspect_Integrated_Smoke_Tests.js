@@ -127,7 +127,7 @@ runCase('Aspect-use rules specify no numeric costs and bond loss is irreversible
 });
 runCase('Legacy state version is migrated rather than discarded', {
   message:'A spirit rests after work.', state:{...base,version:'AR_STATE_1_OLD',npcs:[]},
-  checkState:(s,e)=>{if(s.version!=='AR_STATE_1_ASPECT_V13_3_1_COMPACT')e.push('state version not migrated');if(s.npcs.length!==0)e.push('legacy empty NPC list was replaced by opening defaults');}
+  checkState:(s,e)=>{if(s.version!=='AR_STATE_1_ASPECT_V13_3_2_COMPACT')e.push('state version not migrated');if(s.npcs.length!==0)e.push('legacy empty NPC list was replaced by opening defaults');}
 });
 runCase('Irreversible Forest-bond loss survives a later contradictory state block', {
   message:'The spirit returns home.',

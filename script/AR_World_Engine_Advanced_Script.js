@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3.1-STATE-RESTORE-NPC-CANONICAL-INVARIANTS
+Build: 1.3.3.2-STATE-RESTORE-NPC-CANONICAL-INVARIANTS
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -13,7 +13,7 @@ Important: JanitorAI scripts are stateless. State persists only when the model r
 the visible [AR_STATE_JSON] block at the end of its response.
 */
 var CFG = {
-  VERSION: "AR_STATE_1_ASPECT_V13_3_1_COMPACT",
+  VERSION: "AR_STATE_1_ASPECT_V13_3_2_COMPACT",
   WINDOW_DEPTH: 8,
   MAX_NPCS: 8,
   MAX_LORE_ENTRIES: 16,

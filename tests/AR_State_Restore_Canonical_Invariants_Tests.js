@@ -10,7 +10,7 @@ const baseWorld = {
   world_flags:['opening_scenario_active','opening_id:corridor_arrival']
 };
 function makeState(npcs,flags) {
-  return {version:'AR_STATE_1_ASPECT_V13_3_1_COMPACT',
+  return {version:'AR_STATE_1_ASPECT_V13_3_2_COMPACT',
     world:{...baseWorld,world_flags:flags||baseWorld.world_flags},
     scene:{current_speaker:'Lila',current_listener:'player',active_speakers:['lila_01'],
       nearby_npcs:['lila_01'],immediate_threats:[],current_goal:'guide player to settlement',unresolved_events:[]},
@@ -129,7 +129,7 @@ cases.push(run('exact live JanitorAI legacy Lila ledger preserves canonical fact
   check:(s,p,e)=>{
     const n=s.npcs.find(x=>x.npc_id==='opening-steppe-girl');
     if(!n) return e.push('legacy Lila record did not map to the canonical NPC');
-    if(s.version!=='AR_STATE_1_ASPECT_V13_3_1_COMPACT') e.push('current state version not emitted');
+    if(s.version!=='AR_STATE_1_ASPECT_V13_3_2_COMPACT') e.push('current state version not emitted');
     if(n.name!=='Lila') e.push('display name was not retained');
     if(n.species!=='spirit_humanoid') e.push('species was not retained');
     if(n.aspect_condition.indexOf('awakened Secret Aspect')<0) e.push('legacy top-level status overwrote canonical Aspect condition');

@@ -2,7 +2,7 @@
 
 **Ar World Engine** — проект автономной симуляции фэнтезийного мира Ar для JanitorAI. Он включает Advanced Script, иерархический лорбук, структуру состояния мира и персонажей, а также локальные тесты.
 
-> **Текущая версия:** 1.3.3.1 Compact, восстановление состояния и защита канонической идентичности NPC.
+> **Текущая версия:** 1.3.3.2 Compact, восстановление состояния и защита канонической идентичности NPC.
 >
 > Репозиторий публичный по решению владельца. В материалах содержатся сведения о мире, включая тайны персонажей и скрытые Аспекты. Любой посетитель GitHub может прочитать эти файлы.
 
@@ -68,9 +68,9 @@ node tests/AR_Compact_Opening_Tests.js\nnode tests/AR_State_Restore_Canonical_In
 
 ## Текущая комплектация
 
-- Advanced Script: 1.3.3 Compact, State Restore / NPC Identity / Canonical Invariants.
+- Advanced Script: 1.3.3.2 Compact, State Restore / NPC Identity / Canonical Invariants.
 - Лорбук: 236 записей; отдельный JSON должен совпадать со встроенной копией.
 - Регрессионные проверки мира и Аспектов: 20 тестов.
-- Проверки инициализации альтернативных стартов: 8 тестов.
+- Проверки инициализации альтернативных стартов: 8 тестов.\n- Проверки восстановления состояния, идентичности NPC и канонических инвариантов: 9 тестов.
 
-Новая схема и контракт состояния: `state/AR_Context_State_Schema_v1.3.3.1.json` и `state/AR_Context_State_Layer_Contract_v1.3.3.1.txt`. Технические подробности установки и обновления см. в `docs/README_AR_Aspect_Integrated_v1.3.2_Compact.md` и `docs/AR_Aspect_Integration_Report_v1.3.2_Compact.md`.
+Новая схема и контракт состояния: `state/AR_Context_State_Schema_v1.3.3.2.json` и `state/AR_Context_State_Layer_Contract_v1.3.3.2.txt`. Технические подробности установки и обновления см. в `docs/README_AR_Aspect_Integrated_v1.3.2_Compact.md` и `docs/AR_Aspect_Integration_Report_v1.3.2_Compact.md`.
