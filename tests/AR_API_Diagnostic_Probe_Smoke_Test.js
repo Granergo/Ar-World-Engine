@@ -3,6 +3,7 @@ const path = require('path');
 const vm = require('vm');
 
 const probe = fs.readFileSync(path.join(__dirname, '..', 'diagnostics', 'AR_API_Diagnostic_Probe.js'), 'utf8');
+if (/while\\s*\\(\\s*true\\s*\\)/.test(probe)) throw new Error('JanitorAI rejects while(true) loops');
 
 function run(name, context) {
   const logs = [];
