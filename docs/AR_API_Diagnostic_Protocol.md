@@ -12,7 +12,7 @@ A model response is not proof that a script executed. A local VM fixture is not 
 
 ## Files
 
-- diagnostics/AR_API_Diagnostic_Probe.js: temporary read-only probe v1.1.
+- diagnostics/AR_API_Diagnostic_Probe.js: temporary read-only probe v1.2.
 - tests/AR_API_Diagnostic_Probe_Smoke_Test.js: local test for the probe.
 - script/AR_World_Engine_Advanced_Script.js: main engine 1.3.3.2; do not modify it during baseline API inspection.
 
@@ -21,15 +21,38 @@ The probe does not change personality, scenario, example_dialogs, chat history, 
 ## Install in JanitorAI
 
 1. Do not replace the main AR World Engine with the diagnostic probe.
-2. Create a separate temporary Advanced Script named, for example, AR API Diagnostic Probe v1.1.
+2. Create a separate temporary Advanced Script named, for example, AR API Diagnostic Probe v1.2.
 3. Paste the complete contents of diagnostics/AR_API_Diagnostic_Probe.js.
 4. Assign the probe to the same test character as AR World Engine.
 5. If the interface allows script ordering, place the probe after the engine. Do not assume ordering; verify scenario values and Debug Panel output.
 6. Use a new Test Chat for a clean baseline. Preserve the old conversation for separate migration tests.
-7. Open Show Debug Panel and find lines prefixed with [AR API DIAG v1.1].
+7. Open Show Debug Panel and find lines prefixed with [AR API DIAG v1.2].
 8. Save the REPORT line without editing. Remove private values before sharing diagnostic output.
 
 If simultaneous scripts cause errors, repeat only the baseline API test with AR World Engine disabled. This separates the base context shape from changes made by the main engine.
+
+
+## Probe v1.2: scenario contract and injected ledger
+
+Probe v1.2 adds a read-only inspection of the tail of character.scenario and the state block injected there by the main engine. The report includes:
+
+- The final 2,000 characters of scenario, with its starting offset and exact excerpt length.
+- Presence and character offsets of MANDATORY SAVE CONTRACT and FINAL OUTPUT REQUIREMENT.
+- Relative ordering of both instructions and the last [AR_STATE_JSON] block.
+- Whether the scenario state block has both delimiters, parses as JSON, and has the root shape accepted by the current restore code (world object, scene object, npcs array).
+- The injected state version, root keys, NPC IDs, and the four Aspect fields for opening-steppe-girl when present.
+- Whether recursively activated lore appears after the injected state block.
+
+The raw scenario excerpt may contain private world facts or NPC state. Treat the Debug Panel report as private. Review and redact the excerpt before sharing it outside the project.
+
+Interpretation:
+- Both instruction markers present before the injected state block proves that the probe observed them in character.scenario at its own execution time. It does not prove that the model received the same final prompt or that the engine ran before the probe in every invocation.
+- Missing markers may mean the engine did not run, the probe ran before it, or the runtime supplies a different scenario snapshot. Compare separate Test Chat runs with the engine enabled and disabled.
+- A valid JSON block in scenario proves injection into that field only. It does not prove that the model reproduces the block in its response.
+- A state block is restorable by the current engine only when it has world, scene, and an npcs array. A parseable object with a different shape is not sufficient.
+- The scenario tail excerpt is capped at 2,000 characters to keep diagnostic output bounded. Marker offsets and state validation inspect the full scenario string, not only the excerpt.
+
+For the first v1.2 live test, keep the main engine and probe enabled in a fresh Test Chat, then inspect contract presence, instruction ordering, state validity, and the tail excerpt. In a separate fresh Test Chat, disable the main engine and run the probe alone. Compare the reports to establish what the probe sees without engine injection. Do not infer script execution order from one report alone.
 
 ## Baseline context and greeting test
 
@@ -108,7 +131,7 @@ The probe cannot infer which UI action initiated a run unless JanitorAI exposes 
 
 ## Engine performance and 236 lore entries
 
-Probe v1.1 measures its own runtime only. It cannot reliably measure another Advanced Script's execution or inspect that script's private LORE array.
+Probe v1.2 measures its own runtime only. It cannot reliably measure another Advanced Script's execution or inspect that script's private LORE array.
 
 For a valid measurement, add temporary instrumentation to the exact engine file installed in JanitorAI:
 
