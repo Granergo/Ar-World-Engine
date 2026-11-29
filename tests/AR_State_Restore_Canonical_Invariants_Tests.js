@@ -67,7 +67,7 @@ cases.push(run('Lila alias merges into canonical opening girl and restores immut
     appearance:'girl with animal ears and a narrow tail',location:'open steppe near sparse trees',
     language_state:'spirit_only',player_language_understanding:'no',npc_language_understanding:'unknown',
     trust:5,familiarity:5,suspicion:0,fear:0,affection:0,
-    known_information:['Lila offered to guide the human'],knowledge:['local steppe geography'],
+    known_information:['Lila offered to guide the human'],knowledge:['local steppe geography'],relationships:['initial caution toward the human'],
     status:'unknown',aspect_state:{type:'unknown',ownership:'unknown',awakening:'unknown',
       disclosure:'unknown',player_knowledge:'unknown',known_abilities:[],mark:{exists:'unknown'}}
   }]),{
@@ -83,6 +83,7 @@ cases.push(run('Lila alias merges into canonical opening girl and restores immut
     if(!n.npc_language_understanding.includes('Human Language')) e.push('Human Language ability lost');
     if(!n.player_language_understanding.includes('understands')) e.push('player language understanding overwritten');
     if(!n.known_information.includes('local steppe geography')) e.push('legacy knowledge alias not migrated');
+    if(!n.relationships.includes('initial caution toward the human')) e.push('relationship notes not retained');
     if(!n.known_information.includes('Lila offered to guide the human')) e.push('new knowledge not retained');
     if(!n.base_appearance.includes('animal ears')) e.push('legacy appearance alias not migrated');
     if(n.species!=='spirit_humanoid') e.push('species field was not retained');
@@ -108,6 +109,7 @@ cases.push(run('partial Lila record cannot downgrade Aspect or language state',m
     if(!n) return e.push('canonical NPC missing');
     if(n.aspect_state.type!=='secret'||n.aspect_state.awakening!=='awakened'||n.aspect_state.ownership!=='confirmed') e.push('partial record downgraded Aspect');
     if(n.language_state!=='bilingual') e.push('partial record downgraded bilingual state');
+    if(n.fear!==65||n.suspicion!==15) e.push('missing generated metrics erased seeded starting values');
     if(n.aspect_state.mark.exists!=='yes') e.push('permanent mark missing');
   }
 }));
