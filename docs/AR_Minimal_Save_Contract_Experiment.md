@@ -40,7 +40,7 @@ The parser accepts a record only when:
 4. The JSON is valid and has exactly `version`, `turn`, and `marker`.
 5. The version and marker match the constants, and `turn` is an integer from 0 through 999999.
 
-The newest valid assistant record is restored. A malformed or incomplete newer record does not erase an older valid record.
+The newest structurally valid assistant record is restored. A malformed or incomplete newer record does not erase an older valid record. The scanner also checks valid records chronologically (first expected turn 1, then previous value + 1). A structurally valid repeated or skipped counter is still restored, but increments `minimal_save_sequence_mismatches`. This separates JSON validity from model compliance.
 
 ## Installation and live test
 
@@ -59,8 +59,10 @@ The newest valid assistant record is restored. A malformed or incomplete newer r
    - `minimal_save_state_found: true`
    - `minimal_save_restored_turn: 1`
    - `minimal_save_seed_turn: 1`
+   - `minimal_save_expected_next_turn: 2`
+   - `minimal_save_sequence_mismatches: 0`
 8. Inspect the second assistant reply. It should end with the same schema and `turn: 2`.
-9. Send a third short user message. The trace should restore turn 2 and inject seed turn 2; the third reply should contain turn 3.
+9. Send a third short user message. The trace should restore turn 2 and inject seed turn 2; the third reply should contain turn 3. A clean run must have zero sequence mismatches. Repeated or skipped counters remain visible in the trace even though structurally valid records are restored.
 
 ## Interpreting outcomes
 
