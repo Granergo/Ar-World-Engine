@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3.2-STATE-RESTORE-NPC-CANONICAL-INVARIANTS
+Build: 1.3.3.2-STAGE0-ENGINE-TRACE-V1
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -22,7 +22,7 @@ var CFG = {
   MAX_CONTEXT_INDEX_ENTRIES: 4,
   MAX_LORE_CHARS: 16000,
   MAX_GRAPH_DEPTH: 3,
-  DEBUG: false,
+  DEBUG: true,
   STATE_START: "[AR_STATE_JSON]",
   STATE_END: "[/AR_STATE_JSON]"
 };
@@ -928,5 +928,102 @@ function autonomyInstructions(openingId) {
   var instructions=autonomyInstructions(openingId);
   context.character.scenario += "\n\n"+instructions+"\n\n"+CFG.STATE_START+"\n"+stateJson+"\n"+CFG.STATE_END+"\n";
   if(lore.text) context.character.scenario += "\n[AR RECURSIVELY ACTIVATED LORE]\n"+lore.text+"\n[/AR RECURSIVELY ACTIVATED LORE]\n";
-  if(CFG.DEBUG && typeof console!=="undefined" && console.log) console.log("[AR Engine] direct="+lore.direct+" history="+lore.history+" active="+lore.count+" chars="+lore.chars+" state="+(restoredState?"restored":"initialized")+" opening="+openingId);
+  if(CFG.DEBUG && typeof console!=="undefined" && console.log) {
+    console.log("[AR Engine] direct="+lore.direct+" history="+lore.history+" active="+lore.count+" chars="+lore.chars+" state="+(restoredState?"restored":"initialized")+" opening="+openingId);
+
+    // Stage 0 trace: observe the engine's own decisions without emitting private
+    // narrative text, changing state, or changing prompt composition.
+    var traceFirstAssistantIndex = -1;
+    var traceFirstAssistantText = "";
+    var traceAssistantCount = 0;
+    for (var traceI = 0; traceI < messages.length; traceI++) {
+      var traceMessage = messages[traceI] || {};
+      if (traceMessage.is_bot === true) {
+        traceAssistantCount++;
+        if (traceFirstAssistantIndex < 0 && traceMessage.message) {
+          traceFirstAssistantIndex = traceI;
+          traceFirstAssistantText = str(traceMessage.message);
+        }
+      }
+    }
+
+    var traceRestoredFlags = arr(restoredState && restoredState.world && restoredState.world.world_flags);
+    var traceOpeningFlags = traceRestoredFlags.filter(function(flag) {
+      return /^opening_id:/.test(str(flag));
+    });
+    var traceCharacterGreeting = str(context.character.first_message || context.character.first_mes);
+    var traceGreetingSource = "";
+    if (typeof context.character.first_message === "string" && context.character.first_message) {
+      traceGreetingSource = "character.first_message";
+    } else if (typeof context.character.first_mes === "string" && context.character.first_mes) {
+      traceGreetingSource = "character.first_mes";
+    }
+
+    var traceOpeningSource = traceOpeningFlags.length ? "restored_state.world_flags" :
+      (traceGreetingSource ? traceGreetingSource :
+        (traceFirstAssistantIndex >= 0 ? "history.first_is_bot_message" : "none"));
+
+    var traceNpcs = arr(previous.npcs).map(function(npc) {
+      var aspect = npc && npc.aspect_state && typeof npc.aspect_state === "object" ? npc.aspect_state : {};
+      return {
+        npc_id: npc && npc.npc_id ? npc.npc_id : null,
+        type: aspect.type === undefined ? null : aspect.type,
+        ownership: aspect.ownership === undefined ? null : aspect.ownership,
+        awakening: aspect.awakening === undefined ? null : aspect.awakening,
+        disclosure: aspect.disclosure === undefined ? null : aspect.disclosure
+      };
+    });
+
+    var traceScenario = str(context.character.scenario);
+    var traceStateStart = traceScenario.lastIndexOf(CFG.STATE_START);
+    var traceStateEnd = traceStateStart >= 0
+      ? traceScenario.indexOf(CFG.STATE_END, traceStateStart + CFG.STATE_START.length) : -1;
+    var traceFinalInstructionIndex = traceScenario.indexOf("FINAL OUTPUT REQUIREMENT");
+    var traceMandatoryIndex = traceScenario.indexOf("MANDATORY SAVE CONTRACT");
+    var traceRecursiveIndex = traceScenario.lastIndexOf("[AR RECURSIVELY ACTIVATED LORE]");
+    var traceSuffixLength = traceStateEnd >= 0
+      ? traceScenario.length - (traceStateEnd + CFG.STATE_END.length) : null;
+
+    var traceReport = {
+      trace: "AR_ENGINE_TRACE_V1",
+      build: "1.3.3.2-STAGE0-ENGINE-TRACE-V1",
+      timestamp_ms: (typeof Date !== "undefined" && Date.now) ? Date.now() : null,
+      input: {
+        message_count: chat.message_count === undefined ? null : chat.message_count,
+        last_messages_length: messages.length,
+        assistant_messages_seen_by_engine: traceAssistantCount,
+        first_is_bot_message_index: traceFirstAssistantIndex >= 0 ? traceFirstAssistantIndex : null,
+        first_is_bot_message_length: traceFirstAssistantText.length,
+        first_is_bot_message_opening_detection: traceFirstAssistantText ? detectOpening(traceFirstAssistantText) : "unknown",
+        character_greeting_source: traceGreetingSource || "none",
+        character_greeting_length: traceCharacterGreeting.length
+      },
+      restoration: {
+        restored_state_found: !!restoredState,
+        restored_state_version: restoredState && restoredState.version ? restoredState.version : null,
+        restored_opening_flags: traceOpeningFlags,
+        opening_source_selected: traceOpeningSource,
+        resolved_opening_id: openingId
+      },
+      normalized_state: {
+        region: previous.world ? previous.world.current_region : null,
+        world_flags: previous.world ? previous.world.world_flags : [],
+        npc_count: traceNpcs.length,
+        npcs: traceNpcs
+      },
+      composition: {
+        scenario_length: traceScenario.length,
+        mandatory_save_contract_index: traceMandatoryIndex >= 0 ? traceMandatoryIndex : null,
+        final_output_requirement_index: traceFinalInstructionIndex >= 0 ? traceFinalInstructionIndex : null,
+        state_block_start_index: traceStateStart >= 0 ? traceStateStart : null,
+        state_block_end_index: traceStateEnd >= 0 ? traceStateEnd : null,
+        suffix_after_state_end_length: traceSuffixLength,
+        recursive_lore_present: traceRecursiveIndex >= 0,
+        recursive_lore_index: traceRecursiveIndex >= 0 ? traceRecursiveIndex : null,
+        recursive_lore_chars: lore.text ? lore.text.length : 0,
+        generated_state_json_length: stateJson.length
+      }
+    };
+    console.log("[AR ENGINE TRACE v1] REPORT: " + JSON.stringify(traceReport));
+  }
 })();
