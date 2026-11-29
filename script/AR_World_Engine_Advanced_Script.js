@@ -464,7 +464,7 @@ function normalizeNpc(n, openingId) {
     trust: clamp(n.trust,0,100), familiarity: clamp(n.familiarity,0,100),
     affection: clamp(n.affection,-100,100), suspicion: clamp(n.suspicion,0,100),
     fear: clamp(n.fear,0,100), respect: clamp(n.respect,0,100),
-    known_information: cleanList(n.known_information || n.knowledge,20),
+    known_information: cleanList(arr(n.known_information).concat(arr(n.knowledge)),20),
     beliefs: cleanList(n.beliefs,12), suspicions: cleanList(n.suspicions,12),
     injuries: cleanList(n.injuries,8), illness: str(n.illness,"none"),
     fatigue: str(n.fatigue,"normal"), hunger: str(n.hunger,"normal"),
