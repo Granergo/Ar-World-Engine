@@ -1,151 +1,390 @@
 "use worker";
 /*
- * Ar World Engine — диагностический зонд JanitorAI Advanced Scripts
- * Временный скрипт для проверки фактической структуры context.
- * Не изменяет personality, scenario или example_dialogs.
- * Не сохраняет данные и не отправляет информацию во внешние сервисы.
+ * AR World Engine — JanitorAI Advanced Script API Diagnostic Probe
+ * Version: 1.1
  *
- * Запуск: назначить временно рядом с AR Engine или отдельно на тестовый чат.
- * Результаты искать в Show Debug Panel / console output.
+ * Read-only: does not modify character fields, chat history, or world state.
+ * Does not use network, filesystem, storage, or external services.
+ *
+ * Assign as a separate Advanced Script. If JanitorAI allows ordering, place
+ * it after AR World Engine to inspect scenario changes made by the engine.
+ * Confirm actual execution order from the Debug Panel; do not assume it.
+ *
+ * This probe measures only its own runtime. Engine timing must be instrumented
+ * inside the exact engine file being tested.
  */
 (function main() {
-  var TAG = "[AR API DIAG v1.0] ";
-  function safeKeys(value) {
-    try { return value && typeof value === "object" ? Object.keys(value) : []; }
-    catch (e) { return ["<keys error: " + String(e) + ">"]; }
+  var startedAt = (typeof Date !== "undefined" && Date.now) ? Date.now() : 0;
+  var PREFIX = "[AR API DIAG v1.1] ";
+  var STATE_START = "[AR_STATE_JSON]";
+  var STATE_END = "[/AR_STATE_JSON]";
+  var EXPECTED_VERSION = "AR_STATE_1_ASPECT_V13_3_2_COMPACT";
+  var PREVIEW_LIMIT = 160;
+
+  function keysOf(value) {
+    try {
+      return value && (typeof value === "object" || typeof value === "function")
+        ? Object.keys(value) : [];
+    } catch (e) {
+      return ["<keys error: " + String(e) + ">"];
+    }
   }
-  function asText(message) {
+
+  function typeOf(value) {
+    if (value === undefined) return "undefined";
+    if (value === null) return "null";
+    if (Array.isArray(value)) return "array";
+    return typeof value;
+  }
+
+  function propertyInventory(value) {
+    return keysOf(value).map(function (key) {
+      var item;
+      try { item = value[key]; }
+      catch (e) { item = undefined; }
+      return {
+        key: key,
+        type: typeOf(item),
+        length: (typeof item === "string" || Array.isArray(item)) ? item.length : undefined,
+        nested_keys: item && typeof item === "object" && !Array.isArray(item) ? keysOf(item) : undefined
+      };
+    });
+  }
+
+  function safePath(root, path) {
+    var value = root;
+    for (var i = 0; i < path.length; i++) {
+      if (value === null || value === undefined) return undefined;
+      try { value = value[path[i]]; }
+      catch (e) { return "<read error: " + String(e) + ">"; }
+    }
+    return value;
+  }
+
+  function preview(value, limit) {
+    if (value === undefined) return "<undefined>";
+    if (value === null) return "<null>";
+    var result;
+    try { result = typeof value === "string" ? value : JSON.stringify(value); }
+    catch (e) { result = String(value); }
+    result = String(result).replace(/\s+/g, " ");
+    return result.length > limit ? result.slice(0, limit) + "…" : result;
+  }
+
+  function messageText(message) {
     if (typeof message === "string") return message;
-    if (message && typeof message.message === "string") return message.message;
-    return "";
+    return message && typeof message.message === "string" ? message.message : "";
   }
-  function count(text, token) {
-    if (!text || !token) return 0;
-    var n = 0, at = 0;
-    while ((at = text.indexOf(token, at)) !== -1) { n++; at += token.length; }
-    return n;
-  }
-  function zeroWidthCount(text) {
-    var m = String(text || "").match(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g);
-    return m ? m.length : 0;
-  }
-  function classifyOpening(text) {
-    var t = String(text || "").toLowerCase();
-    if (/trash container|trash containers|impossible corridor|corridor vanishes|follows her through.*corridor/.test(t)) return "steppe_corridor";
-    if (/cat.?eared|cat ears/.test(t)) return "urban_cat_girl";
-    if (/wooden sword|lands on a girl|landed on a girl|girl with a map/.test(t)) return "map_girl";
-    if (/sneaked out|sneak.*out|teenage girl|hillside/.test(t)) return "hillside_girl";
-    if (/desert|desert refuge|woman who can speak human/.test(t)) return "desert_refuge";
-    if (/blue stone|translation stone/.test(t) && /collision|falls|fell|urban|city/.test(t)) return "urban_collision";
-    if (/steppe/.test(t) && /grass|shifts|moving/.test(t)) return "steppe_grass";
-    if (/forest/.test(t) && /shape|silhouette|figure/.test(t)) return "forest_shape";
+
+  function roleOf(message) {
+    if (!message || typeof message !== "object") return "unknown";
+    if (message.is_bot === true || message.is_bot === 1) return "assistant";
+    if (message.is_user === true || message.is_user === 1) return "user";
+    if (message.role === "assistant" || message.role === "user" || message.role === "system") return message.role;
+    if (message.is_bot === false) return "user";
     return "unknown";
   }
-  function stateStatus(text) {
-    var startTag = "[AR_STATE_JSON]";
-    var endTag = "[/AR_STATE_JSON]";
-    var starts = count(text, startTag);
-    var ends = count(text, endTag);
-    var start = text.lastIndexOf(startTag);
-    var end = start >= 0 ? text.indexOf(endTag, start + startTag.length) : -1;
-    var valid = false;
-    var jsonError = "";
-    if (start >= 0 && end >= 0) {
-      try {
-        var parsed = JSON.parse(text.slice(start + startTag.length, end).trim());
-        valid = !!(parsed && typeof parsed === "object" && parsed.world && parsed.scene && Array.isArray(parsed.npcs));
-        if (!valid) jsonError = "JSON parses but misses expected world/scene/npcs fields";
-      } catch (e) { jsonError = String(e && e.message ? e.message : e); }
+
+  function count(text, token) {
+    var total = 0;
+    var offset = 0;
+    while (text && token && (offset = text.indexOf(token, offset)) !== -1) {
+      total++;
+      offset += token.length;
     }
-    return { start_count: starts, end_count: ends, paired: starts > 0 && ends > 0, valid_schema: valid, parse_error: jsonError };
+    return total;
   }
+
+  function zeroWidthCount(text) {
+    var matches = String(text || "").match(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g);
+    return matches ? matches.length : 0;
+  }
+
+  function npcAspectSummary(npc) {
+    var aspect = npc && npc.aspect_state && typeof npc.aspect_state === "object" ? npc.aspect_state : {};
+    return {
+      npc_id: npc && (npc.npc_id || npc.id) ? (npc.npc_id || npc.id) : "<id-missing>",
+      type: aspect.type === undefined ? null : aspect.type,
+      ownership: aspect.ownership === undefined ? null : aspect.ownership,
+      awakening: aspect.awakening === undefined ? null : aspect.awakening,
+      disclosure: aspect.disclosure === undefined ? null : aspect.disclosure
+    };
+  }
+
+  function inspectState(text) {
+    var starts = count(text, STATE_START);
+    var ends = count(text, STATE_END);
+    var blocks = [];
+    var cursor = 0;
+
+    while (true) {
+      var start = text.indexOf(STATE_START, cursor);
+      if (start < 0) break;
+      var end = text.indexOf(STATE_END, start + STATE_START.length);
+      if (end < 0) {
+        blocks.push({ complete: false, parses: false, parse_error: "closing marker missing" });
+        break;
+      }
+
+      var raw = text.slice(start + STATE_START.length, end).trim();
+      var item = {
+        complete: true,
+        parses: false,
+        version: null,
+        schema_family: "unknown",
+        npc_ids: [],
+        npc_aspects: [],
+        root_npc_id: null,
+        root_aspect_state: null,
+        parse_error: null
+      };
+
+      try {
+        var parsed = JSON.parse(raw);
+        item.parses = true;
+        item.version = parsed && parsed.version !== undefined ? parsed.version : null;
+
+        if (parsed && parsed.world && parsed.scene && Array.isArray(parsed.npcs)) {
+          item.schema_family = "world_scene_npcs";
+          item.npc_ids = parsed.npcs.map(function (npc) {
+            return npc && (npc.npc_id || npc.id) ? (npc.npc_id || npc.id) : "<id-missing>";
+          });
+          item.npc_aspects = parsed.npcs.slice(0, 12).map(npcAspectSummary);
+        } else if (parsed && parsed.aspect_state && typeof parsed.aspect_state === "object") {
+          item.schema_family = "root_aspect_state";
+          item.root_npc_id = parsed.npc_id === undefined ? null : parsed.npc_id;
+          item.root_aspect_state = parsed.aspect_state;
+        } else {
+          item.schema_family = "json_other_shape";
+        }
+      } catch (e) {
+        item.parse_error = String(e && e.message ? e.message : e);
+      }
+
+      blocks.push(item);
+      cursor = end + STATE_END.length;
+    }
+
+    return {
+      start_markers: starts,
+      end_markers: ends,
+      complete_blocks: blocks.filter(function (x) { return x.complete; }).length,
+      incomplete_blocks: blocks.filter(function (x) { return !x.complete; }).length,
+      all_complete_blocks_parse: blocks.length > 0 && blocks.every(function (x) { return x.complete && x.parses; }),
+      blocks: blocks
+    };
+  }
+
+  function inspectMessage(message, index) {
+    var text = messageText(message);
+    var role = roleOf(message);
+    return {
+      index: index,
+      role: role,
+      object_keys: keysOf(message),
+      message_type: typeOf(message),
+      message_length: text.length,
+      date_type: message && message.date !== undefined ? typeOf(message.date) : "undefined",
+      date_value: message && message.date !== undefined ? preview(message.date, 48) : null,
+      is_bot_type: message && message.is_bot !== undefined ? typeOf(message.is_bot) : "undefined",
+      is_user_type: message && message.is_user !== undefined ? typeOf(message.is_user) : "undefined",
+      state: inspectState(text),
+      zero_width_characters: zeroWidthCount(text),
+      preview: role === "assistant" ? preview(text, PREVIEW_LIMIT) : "<body omitted>"
+    };
+  }
+
   function emit(label, value) {
     try {
-      console.log(TAG + label + ": " + (typeof value === "string" ? value : JSON.stringify(value)));
+      console.log(PREFIX + label + ": " + (typeof value === "string" ? value : JSON.stringify(value)));
     } catch (e) {
-      console.log(TAG + label + ": <log serialization error: " + String(e) + ">");
+      console.log(PREFIX + label + ": <serialization error: " + String(e) + ">");
     }
+  }
+
+  function classifyOpening(text) {
+    var value = String(text || "").toLowerCase();
+    if (/trash container|trash containers|impossible corridor|corridor vanishes|follows her through.*corridor/.test(value)) return "steppe_corridor";
+    if (/cat.?eared|cat ears/.test(value)) return "urban_cat_girl";
+    if (/wooden sword|lands on a girl|landed on a girl|girl with a map/.test(value)) return "map_girl";
+    if (/sneaked out|sneak.*out|teenage girl|hillside/.test(value)) return "hillside_girl";
+    if (/desert|desert refuge|woman who can speak human/.test(value)) return "desert_refuge";
+    if (/blue stone|translation stone/.test(value) && /collision|falls|fell|urban|city/.test(value)) return "urban_collision";
+    if (/steppe/.test(value) && /grass|shifts|moving/.test(value)) return "steppe_grass";
+    if (/forest/.test(value) && /shape|silhouette|figure/.test(value)) return "forest_shape";
+    return "unknown";
   }
 
   try {
     if (typeof context === "undefined" || !context) {
-      console.log(TAG + "ERROR: global context is unavailable");
+      console.log(PREFIX + "ERROR: global context is unavailable");
       return;
     }
+
     var chat = context.chat || {};
     var character = context.character || {};
-    var messages = Array.isArray(chat.last_messages) ? chat.last_messages : [];
-    var botMessages = messages.filter(function (m) {
-      return !!(m && (m.is_bot === true || m.is_bot === 1));
-    });
-    var firstBot = botMessages.length ? botMessages[0] : null;
-    var firstBotText = asText(firstBot);
-    var tail = messages.slice(-6).map(function (m, index) {
-      var txt = asText(m);
-      var isBot = !!(m && (m.is_bot === true || m.is_bot === 1));
+    var rawMessages = chat.last_messages;
+    var messages = Array.isArray(rawMessages) ? rawMessages : [];
+    var assistantMessages = messages.filter(function (m) { return roleOf(m) === "assistant"; });
+    var firstAssistant = assistantMessages.length ? assistantMessages[0] : null;
+    var lastAssistant = assistantMessages.length ? assistantMessages[assistantMessages.length - 1] : null;
+    var lastArrayMessage = messages.length ? messages[messages.length - 1] : null;
+    var lastArrayText = messageText(lastArrayMessage);
+    var lastMessage = typeof chat.last_message === "string" ? chat.last_message : "";
+    var roleCounts = { assistant: 0, user: 0, system: 0, unknown: 0 };
+    var versionCounts = {};
+    var stateMessageIndexes = [];
+    var zeroWidthMessageIndexes = [];
+    var stateBlocksTotal = 0;
+    var zeroWidthTotal = 0;
+
+    for (var i = 0; i < messages.length; i++) {
+      var message = messages[i];
+      var role = roleOf(message);
+      roleCounts[role] = (roleCounts[role] || 0) + 1;
+      var text = messageText(message);
+      var state = inspectState(text);
+      var zw = zeroWidthCount(text);
+      zeroWidthTotal += zw;
+
+      if (state.start_markers || state.complete_blocks) stateMessageIndexes.push(i);
+      if (zw) zeroWidthMessageIndexes.push(i);
+
+      for (var j = 0; j < state.blocks.length; j++) {
+        stateBlocksTotal += state.blocks[j].complete ? 1 : 0;
+        var version = state.blocks[j].version || "<missing-version>";
+        versionCounts[version] = (versionCounts[version] || 0) + 1;
+      }
+    }
+
+    var scenario = typeof character.scenario === "string" ? character.scenario : "";
+    var personality = typeof character.personality === "string" ? character.personality : "";
+    var exampleDialogs = typeof character.example_dialogs === "string" ? character.example_dialogs : "";
+    var greeting = typeof character.first_message === "string" ? character.first_message :
+      (typeof character.first_mes === "string" ? character.first_mes : "");
+    var firstAssistantText = messageText(firstAssistant);
+    var lastBotState = lastAssistant ? inspectState(messageText(lastAssistant)) : null;
+    var scenarioState = inspectState(scenario);
+
+    var importantPaths = [
+      ["chat", "last_message"], ["chat", "last_messages"], ["chat", "message_count"],
+      ["chat", "contextLength"], ["chat", "last_bot_message_date"], ["chat", "user_name"],
+      ["chat", "conversation_id"], ["chat", "conversation"], ["chat", "message_created_at"],
+      ["character", "name"], ["character", "chat_name"], ["character", "first_message"],
+      ["character", "first_mes"], ["character", "alternate_greetings"],
+      ["character", "description"], ["character", "personality"],
+      ["character", "scenario"], ["character", "example_dialogs"]
+    ];
+
+    var pathReport = importantPaths.map(function (path) {
+      var value = safePath(context, path);
       return {
-        tail_index: index,
-        role: isBot ? "assistant" : (m && (m.is_user === true || m.is_bot === false) ? "user" : "unknown"),
-        date_type: m && m.date !== undefined ? typeof m.date : "undefined",
-        text_length: txt.length,
-        state: stateStatus(txt),
-        zero_width_characters: zeroWidthCount(txt),
-        preview: isBot ? txt.slice(0, 110).replace(/\s+/g, " ") : "<user message omitted>"
+        path: path.join("."),
+        type: typeOf(value),
+        length: (typeof value === "string" || Array.isArray(value)) ? value.length : undefined,
+        keys: value && typeof value === "object" && !Array.isArray(value) ? keysOf(value) : undefined,
+        preview: typeof value === "string" ? preview(value, 100) : undefined
       };
     });
-    var allBotState = botMessages.map(function (m) { return stateStatus(asText(m)); });
-    var stateBlockTotal = allBotState.reduce(function (sum, x) { return sum + x.start_count; }, 0);
-    var lastArrayText = messages.length ? asText(messages[messages.length - 1]) : "";
-    var lastMessage = typeof chat.last_message === "string" ? chat.last_message : "";
+
+    var firstThree = messages.slice(0, 3).map(inspectMessage);
+    var tail = messages.slice(-10).map(function (m, index) {
+      return inspectMessage(m, messages.length - Math.min(messages.length, 10) + index);
+    });
 
     var report = {
-      probe: "AR_API_Diagnostic_Probe_v1.0",
-      context: { type: typeof context, keys: safeKeys(context) },
+      probe: "AR_API_Diagnostic_Probe_v1.1",
+      timestamp_utc: (typeof Date !== "undefined" && Date.prototype.toISOString) ? new Date().toISOString() : null,
+      context: { type: typeOf(context), keys: keysOf(context) },
       chat: {
-        type: typeof context.chat,
-        keys: safeKeys(chat),
-        last_message_type: typeof chat.last_message,
-        last_messages_type: typeof chat.last_messages,
-        last_messages_length: messages.length,
-        message_count_type: typeof chat.message_count,
+        type: typeOf(context.chat),
+        keys: keysOf(chat),
+        message_count_type: typeOf(chat.message_count),
         message_count: chat.message_count === undefined ? null : chat.message_count,
-        contextLength_type: typeof chat.contextLength,
+        last_messages_type: typeOf(rawMessages),
+        last_messages_length: messages.length,
+        last_messages_first_role: messages.length ? roleOf(messages[0]) : null,
+        last_messages_last_role: lastArrayMessage ? roleOf(lastArrayMessage) : null,
+        last_message_type: typeOf(chat.last_message),
+        last_message_length: lastMessage.length,
+        last_message_equals_last_messages_tail: !!lastMessage && !!lastArrayText && lastMessage === lastArrayText,
+        contextLength_type: typeOf(chat.contextLength),
         contextLength_value: chat.contextLength === undefined ? null : chat.contextLength,
-        contextLength_note: "Значение записано как возвращает API; единица измерения и смысл требуют подтверждения.",
-        last_bot_message_date: chat.last_bot_message_date === undefined ? null : chat.last_bot_message_date,
-        last_message_matches_last_messages_tail: !!(lastMessage && lastArrayText && lastMessage === lastArrayText)
+        last_bot_message_date_type: typeOf(chat.last_bot_message_date),
+        last_bot_message_date: chat.last_bot_message_date === undefined ? null : preview(chat.last_bot_message_date, 48)
       },
       character: {
-        type: typeof context.character,
-        keys: safeKeys(character),
-        name_type: typeof character.name,
-        chat_name_type: typeof character.chat_name,
-        first_message_type: typeof character.first_message,
-        first_mes_type: typeof character.first_mes,
-        alternate_greetings_type: typeof character.alternate_greetings,
-        personality_type: typeof character.personality,
-        personality_length: typeof character.personality === "string" ? character.personality.length : null,
-        scenario_type: typeof character.scenario,
-        scenario_length: typeof character.scenario === "string" ? character.scenario.length : null,
-        example_dialogs_type: typeof character.example_dialogs
+        type: typeOf(context.character),
+        keys: keysOf(character),
+        name_type: typeOf(character.name),
+        chat_name_type: typeOf(character.chat_name),
+        first_message_type: typeOf(character.first_message),
+        first_mes_type: typeOf(character.first_mes),
+        alternate_greetings_type: typeOf(character.alternate_greetings),
+        personality_type: typeOf(character.personality),
+        personality_length: personality.length,
+        scenario_type: typeOf(character.scenario),
+        scenario_length: scenario.length,
+        example_dialogs_type: typeOf(character.example_dialogs),
+        example_dialogs_length: exampleDialogs.length
       },
       opening_detection: {
-        first_assistant_message_found: !!firstBot,
-        first_assistant_message_length: firstBotText.length,
-        classified_opening: classifyOpening(firstBotText),
-        first_assistant_message_preview: firstBotText.slice(0, 260).replace(/\s+/g, " ")
+        first_assistant_found: !!firstAssistant,
+        first_assistant_length: firstAssistantText.length,
+        character_greeting_length: greeting.length,
+        first_assistant_equals_character_greeting: !!greeting && firstAssistantText === greeting,
+        classified_opening: classifyOpening(firstAssistantText),
+        first_assistant_preview: preview(firstAssistantText, 220),
+        character_greeting_preview: preview(greeting, 220)
       },
-      state_persistence: {
-        assistant_messages_scanned: botMessages.length,
-        state_start_markers_found: stateBlockTotal,
-        latest_assistant_state: allBotState.length ? allBotState[allBotState.length - 1] : null,
-        assistant_messages_with_zero_width_data: botMessages.filter(function (m) { return zeroWidthCount(asText(m)) > 0; }).length
+      history_state_scan: {
+        assistant_messages_in_exposed_history: assistantMessages.length,
+        complete_state_blocks_in_exposed_history: stateBlocksTotal,
+        state_start_markers_in_exposed_history: messages.reduce(function (sum, m) { return sum + (roleOf(m) === "assistant" ? count(messageText(m), STATE_START) : 0); }, 0),
+        assistant_messages_containing_state: stateMessageIndexes.length,
+        assistant_zero_width_characters_total: assistantMessages.reduce(function (sum, m) { return sum + zeroWidthCount(messageText(m)); }, 0),
+        exposed_message_role_counts: roleCounts,
+        messages_with_state_marker_count: stateMessageIndexes.length,
+        first_message_index_with_state: stateMessageIndexes.length ? stateMessageIndexes[0] : null,
+        last_message_index_with_state: stateMessageIndexes.length ? stateMessageIndexes[stateMessageIndexes.length - 1] : null,
+        state_versions_and_counts: versionCounts,
+        messages_with_zero_width_count: zeroWidthMessageIndexes.length,
+        first_message_index_with_zero_width: zeroWidthMessageIndexes.length ? zeroWidthMessageIndexes[0] : null,
+        last_message_index_with_zero_width: zeroWidthMessageIndexes.length ? zeroWidthMessageIndexes[zeroWidthMessageIndexes.length - 1] : null,
+        latest_assistant_state: lastBotState,
+        requested_version_found: assistantMessages.some(function (m) { return messageText(m).indexOf(EXPECTED_VERSION) !== -1; }),
+        history_scope_warning: "Only messages exposed in context.chat.last_messages are inspected. Omitted server-side history is not observable here."
       },
-      message_tail: tail
+      injected_context_snapshot: {
+        note: "Snapshot reflects character fields when this probe ran. Ordering relative to other scripts must be verified in Test Chat.",
+        scenario_state_blocks: scenarioState.complete_blocks,
+        scenario_state_versions: scenarioState.blocks.map(function (b) { return b.version; }),
+        ar_lore_marker_count: count(scenario, "[AR LORE:"),
+        recursive_lore_marker_count: count(scenario, "[AR RECURSIVELY ACTIVATED LORE]"),
+        current_state_marker_count: count(scenario, "AR CURRENT STATE"),
+        engine_version_marker_count: count(scenario, "AR WORLD ENGINE"),
+        expected_version_marker_present: scenario.indexOf(EXPECTED_VERSION) !== -1,
+        scenario_preview_start: preview(scenario, 260)
+      },
+      property_inventory: {
+        context_properties: propertyInventory(context),
+        chat_properties: propertyInventory(chat),
+        character_properties: propertyInventory(character)
+      },
+      property_path_report: pathReport,
+      exposed_history_first_3: firstThree,
+      history_tail_last_10: tail,
+      measurement_limits: {
+        own_probe_runtime_ms: startedAt ? Date.now() - startedAt : null,
+        engine_runtime_measured: false,
+        lore_entry_count_measured: false,
+        note: "This probe cannot measure another script's execution time or its private 236-entry array. Instrument the exact engine build for those measurements."
+      }
     };
+
     emit("REPORT", report);
-    console.log(TAG + "END");
+    console.log(PREFIX + "END");
   } catch (e) {
-    console.log(TAG + "FATAL: " + String(e && e.stack ? e.stack : e));
+    console.log(PREFIX + "FATAL: " + String(e && e.stack ? e.stack : e));
   }
 })();
