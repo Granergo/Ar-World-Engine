@@ -1,42 +1,125 @@
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
-const probe = fs.readFileSync(__dirname + '/../diagnostics/AR_API_Diagnostic_Probe.js', 'utf8');
 
-const openings = [
-  ['forest_shape', 'You wake in a forest. A mysterious shape moves between the trees.'],
-  ['steppe_grass', 'You wake on the steppe as something shifts in the grass.'],
+const probe = fs.readFileSync(path.join(__dirname, '..', 'diagnostics', 'AR_API_Diagnostic_Probe.js'), 'utf8');
+
+function run(name, context) {
+  const logs = [];
+  const before = JSON.stringify(context);
+  vm.runInNewContext(probe, {
+    context,
+    console: { log: (line) => logs.push(String(line)) },
+    Date, JSON, Object, Array, String, Number, RegExp, Math
+  }, { timeout: 5000 });
+
+  const reportLine = logs.find((line) => line.includes('REPORT:'));
+  if (!reportLine) throw new Error(name + ': report missing');
+  const report = JSON.parse(reportLine.slice(reportLine.indexOf('REPORT:') + 7).trim());
+  if (JSON.stringify(context) !== before) throw new Error(name + ': probe mutated context');
+  if (report.probe !== 'AR_API_Diagnostic_Probe_v1.1') throw new Error(name + ': wrong probe version');
+  if (!logs.some((line) => line.endsWith('END'))) throw new Error(name + ': end marker missing');
+  return report;
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+const oldState = {
+  version: 'AR_STATE_1_ASPECT_V13_2_COMPACT',
+  world: { current_region: 'Steppe' },
+  scene: { current_speaker: 'Lila' },
+  npcs: [{ id: 'lila_01', status: 'unawakened' }]
+};
+const newState = {
+  version: 'AR_STATE_1_ASPECT_V13_3_2_COMPACT',
+  world: { current_region: 'Steppe' },
+  scene: { current_speaker: 'Lila' },
+  npcs: [{
+    npc_id: 'opening-steppe-girl',
+    name: 'Lila',
+    aspect_state: { type: 'secret', ownership: 'confirmed', awakening: 'awakened', disclosure: 'hidden' }
+  }]
+};
+const legacyBlock = '[AR_STATE_JSON]' + JSON.stringify(oldState) + '[/AR_STATE_JSON]';
+const canonicalBlock = '[AR_STATE_JSON]' + JSON.stringify(newState) + '[/AR_STATE_JSON]';
+
+const context = {
+  character: {
+    name: 'Ar',
+    first_message: 'In a modern metropolis, you follow a strange girl through an impossible corridor into the Steppe; the corridor vanishes.',
+    personality: 'base personality',
+    scenario: '[AR WORLD ENGINE]\n[AR LORE: Steppe]\nAR_STATE_1_ASPECT_V13_3_2_COMPACT',
+    example_dialogs: ''
+  },
+  chat: {
+    last_message: 'What is that sound?',
+    message_count: 5,
+    contextLength: 118272,
+    last_bot_message_date: '2026-11-29T10:02:00.000Z',
+    last_messages: [
+      { is_bot: true, date: '2026-11-29T10:00:00.000Z', message: 'In a modern metropolis, you follow a strange girl through an impossible corridor into the Steppe; the corridor vanishes.' },
+      { is_bot: false, date: '2026-11-29T10:01:00.000Z', message: 'Where am I?' },
+      { is_bot: true, date: '2026-11-29T10:02:00.000Z', message: legacyBlock },
+      { is_bot: false, date: '2026-11-29T10:03:00.000Z', message: 'I follow Lila.\u200B' },
+      { is_bot: true, date: '2026-11-29T10:04:00.000Z', message: canonicalBlock }
+    ]
+  }
+};
+
+const report = run('legacy-and-canonical-ledgers', context);
+assert(report.chat.last_messages_length === 5, 'history length mismatch');
+assert(report.history_state_scan.complete_state_blocks_in_exposed_history === 2, 'state block count mismatch');
+assert(report.history_state_scan.state_versions_and_counts.AR_STATE_1_ASPECT_V13_2_COMPACT === 1, 'legacy version not detected');
+assert(report.history_state_scan.state_versions_and_counts.AR_STATE_1_ASPECT_V13_3_2_COMPACT === 1, 'canonical version not detected');
+assert(report.history_state_scan.requested_version_found === true, 'current version marker not detected');
+assert(report.opening_detection.first_assistant_found === true, 'first assistant not detected');
+assert(report.opening_detection.first_assistant_equals_character_greeting === true, 'greeting/history comparison failed');
+assert(report.opening_detection.classified_opening === 'steppe_corridor', 'corridor opening not classified');
+assert(report.history_state_scan.messages_with_zero_width_count === 1, 'zero-width message not detected');
+assert(report.history_state_scan.assistant_zero_width_characters_total === 0, 'user zero-width character incorrectly counted as assistant');
+assert(report.injected_context_snapshot.ar_lore_marker_count === 1, 'lore marker count mismatch');
+assert(report.property_inventory.chat_properties.some((item) => item.key === 'last_messages' && item.type === 'array'), 'chat property inventory incomplete');
+assert(report.measurement_limits.engine_runtime_measured === false, 'probe incorrectly claims engine timing');
+
+const rootAspectContext = {
+  character: { scenario: '' },
+  chat: { last_messages: [{ is_bot: true, message: '[AR_STATE_JSON]{"version":"AR_STATE_1_ASPECT_V13_3_2_COMPACT","npc_id":"opening-steppe-girl","aspect_state":{"type":"secret"}}[/AR_STATE_JSON]' }] }
+};
+const rootReport = run('root-aspect-ledger', rootAspectContext);
+assert(rootReport.history_state_scan.latest_assistant_state.blocks[0].schema_family === 'root_aspect_state', 'root aspect schema not distinguished');
+
+const malformedContext = {
+  character: { scenario: '' },
+  chat: { last_messages: [{ is_bot: true, message: '[AR_STATE_JSON]{not-json}[/AR_STATE_JSON]' }] }
+};
+const malformedReport = run('malformed-ledger', malformedContext);
+assert(malformedReport.history_state_scan.complete_state_blocks_in_exposed_history === 1, 'malformed block marker should still be counted');
+assert(malformedReport.history_state_scan.latest_assistant_state.blocks[0].parses === false, 'malformed JSON incorrectly parsed');
+
+const emptyContext = { character: {}, chat: {} };
+const emptyReport = run('empty-context', emptyContext);
+assert(emptyReport.chat.last_messages_length === 0, 'empty history should remain empty');
+
+const openingFixtures = [
+  ['forest_shape', 'You awaken in a forest, where a mysterious shape moves between the trees.'],
+  ['steppe_grass', 'You wake on the Steppe as something shifts in the grass.'],
   ['urban_collision', 'After a collision in the city, you wake beside someone holding a blue stone.'],
-  ['desert_refuge', 'You awaken in a desert refuge beside a woman who speaks Human Language.'],
-  ['map_girl', 'You fall and land on a girl holding a map and wooden sword.'],
-  ['urban_cat_girl', 'A cat-eared girl is standing beside you in the city.'],
-  ['hillside_girl', 'On a hillside, a teenage girl who sneaked out notices you.'],
-  ['steppe_corridor', 'You follow a strange girl through an impossible corridor from a metropolis into the Steppe.']
+  ['desert_refuge', 'You awaken at a desert refuge beside a woman who speaks Human Language.'],
+  ['map_girl', 'You fall and land on a girl carrying a map and wooden sword.'],
+  ['urban_cat_girl', 'You awaken in a city beside a cat-eared girl holding a blue stone.'],
+  ['hillside_girl', 'You collide with a teenage girl on a hillside; she had sneaked out.'],
+  ['steppe_corridor', 'In a modern metropolis, you follow a strange girl through an impossible corridor into the Steppe; the corridor vanishes.']
 ];
 
-const results = [];
-for (const [expected, greeting] of openings) {
-  const logs = [];
-  const state = { world: {}, scene: {}, npcs: [] };
-  const messages = [
-    { is_bot: true, date: '2026-11-29T10:00:00Z', message: greeting },
-    { is_bot: false, date: '2026-11-29T10:01:00Z', message: 'Where am I?' },
-    { is_bot: true, date: '2026-11-29T10:02:00Z', message: 'A reply [AR_STATE_JSON]' + JSON.stringify(state) + '[/AR_STATE_JSON]' }
-  ];
-  const context = {
-    chat: { last_message: 'What happened?', last_messages: messages, message_count: 3, contextLength: 118272 },
-    character: { name: 'Ar', chat_name: 'Ar', personality: '', scenario: '' }
+for (const [expected, greeting] of openingFixtures) {
+  const fixtureContext = {
+    character: { first_message: greeting, scenario: '' },
+    chat: { last_messages: [{ is_bot: true, message: greeting }] }
   };
-  const sandbox = { context, console: { log: (...args) => logs.push(args.join(' ')) }, JSON, Object, Array, String, Number, RegExp, Math };
-  vm.runInNewContext(probe, sandbox, { timeout: 5000 });
-  const line = logs.find(x => x.includes('REPORT:'));
-  if (!line) throw new Error('No diagnostic report for ' + expected);
-  const report = JSON.parse(line.slice(line.indexOf('REPORT:') + 7).trim());
-  const actual = report.opening_detection.classified_opening;
-  const stateCount = report.state_persistence.state_start_markers_found;
-  if (actual !== expected) throw new Error(expected + ' detected as ' + actual);
-  if (stateCount !== 1) throw new Error('State marker count mismatch for ' + expected);
-  if (report.character.first_message_type !== 'undefined') throw new Error('Mock should test missing first_message property');
-  results.push({ expected, actual, stateCount, pass: true });
+  const fixtureReport = run('opening-' + expected, fixtureContext);
+  assert(fixtureReport.opening_detection.classified_opening === expected, expected + ' classified incorrectly');
 }
-console.log('AR API Diagnostic Probe smoke tests passed: ' + results.length + '/' + results.length);
-console.log(JSON.stringify(results, null, 2));
+
+console.log('AR API Diagnostic Probe v1.1 smoke tests passed: 12 checks.');
