@@ -402,7 +402,9 @@ function mergeCanonicalOpeningNpc(incoming, seeded, rawIncoming) {
   if (isUnknownField(n.base_appearance)) n.base_appearance = base.base_appearance;
   if (isUnknownField(n.current_region)) n.current_region = base.current_region;
   if (isUnknownField(n.current_location)) n.current_location = base.current_location;
-  // The opening girl is canonically an awakened Secret Aspect owner. Legacy top-level\n  // status values such as "unawakened" must never override this opening fact.\n  n.aspect_condition = base.aspect_condition;
+  // The opening girl is canonically an awakened Secret Aspect owner.
+  // Legacy top-level status values such as "unawakened" must never override this opening fact.
+  n.aspect_condition = base.aspect_condition;
   if (isUnknownField(n.language_state) || normalize(n.language_state) === "spirit only") n.language_state = base.language_state;
   if (isUnknownField(n.player_language_understanding) || normalize(n.player_language_understanding) === "no") {
     n.player_language_understanding = base.player_language_understanding;

@@ -142,7 +142,7 @@ cases.push(run('exact live JanitorAI legacy Lila ledger preserves canonical fact
     if(s.scene.current_speaker!=='opening-steppe-girl') e.push('current speaker was not canonicalized');
     if(!s.scene.active_speakers.includes('opening-steppe-girl')) e.push('active speakers were not canonicalized');
     if(!s.scene.nearby_npcs.includes('opening-steppe-girl')) e.push('nearby NPCs were not canonicalized');
-    if(!p.includes('npc_id exactly \\"opening-steppe-girl\\"')) e.push('canonical NPC ID output rule missing');
+    if(!p.includes('npc_id exactly "opening-steppe-girl"')) e.push('canonical NPC ID output rule missing');
     if(!p.includes('current version in the injected state block')) e.push('current state version output rule missing');
   }
 }));
