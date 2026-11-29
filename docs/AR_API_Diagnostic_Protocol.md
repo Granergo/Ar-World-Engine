@@ -1,71 +1,125 @@
-# Этап 0. Диагностика API JanitorAI для Ar
+# Stage 0. JanitorAI Advanced Scripts diagnostics
 
-## Назначение
+## Goal
 
-Временный зонд `diagnostics/AR_API_Diagnostic_Probe.js` собирает фактическую структуру объекта `context` в JanitorAI Advanced Scripts. Он нужен для проверки конкретного аккаунта, модели, выбранного приветствия и поведения истории чата.
+Establish an empirical contract for the actual JanitorAI Test Chat: the shape of context, availability of the selected greeting, contents of context.chat.last_messages, state-ledger visibility, reroll / Continue / branch behavior, and basic context measurements.
 
-Зонд:
+Keep two questions separate:
+1. What does the Advanced Script receive and append to context?
+2. What does the model return in the assistant message available to a later script run?
 
-- не изменяет `personality`, `scenario` или `example_dialogs`;
-- не меняет и не сохраняет состояние Ar;
-- не обращается к сети, файлам или внешним сервисам;
-- не печатает пользовательские сообщения целиком;
-- выводит краткий фрагмент первого сообщения бота, чтобы проверить распознавание стартового сценария;
-- проверяет наличие `[AR_STATE_JSON]` в истории ассистента и корректность JSON;
-- считает нулевые символы в сообщениях бота, не раскрывая их содержимое.
+A model response is not proof that a script executed. A local VM fixture is not proof of live JanitorAI behavior.
 
-Результаты появляются в консольном выводе панели отладки JanitorAI.
+## Files
 
-## Как запустить
+- diagnostics/AR_API_Diagnostic_Probe.js: temporary read-only probe v1.1.
+- tests/AR_API_Diagnostic_Probe_Smoke_Test.js: local test for the probe.
+- script/AR_World_Engine_Advanced_Script.js: main engine 1.3.3.2; do not modify it during baseline API inspection.
 
-1. Открой Scripts в JanitorAI и создай временный Advanced Script с названием `AR API Diagnostic Probe`.
-2. Вставь полный код из `diagnostics/AR_API_Diagnostic_Probe.js` и сохрани.
-3. Назначь его тому же тестовому персонажу Ar, на котором проверяется основной движок.
-4. На время теста оставь основной Advanced Script включённым. Зонд ничего не меняет, а только читает текущую историю. Если появятся ошибки или неожиданные взаимодействия скриптов, повтори тест с отключённым основным движком.
-5. Открой новый Test Chat и выбери один из альтернативных стартов, желательно №8 (переход через коридор), так как для него в начальном состоянии есть специальный NPC.
-6. Отправь первое короткое сообщение. Открой `Show Debug Panel` и скопируй строки с префиксом `[AR API DIAG v1.0]`.
-7. Дождись ответа ИИ. Затем отправь ещё одно короткое сообщение и снова скопируй диагностические строки. На этом втором запуске зонд сможет проверить, попал ли ответ предыдущего хода в `last_messages` и сохранился ли там блок состояния.
-8. Для проверки альтернативных стартов повтори тест в отдельных новых чатах с приветствиями №1 и №4. Каждый тест должен начинаться в новом чате, иначе ранее сохранённый `opening_id` будет иметь приоритет.
+The probe does not change personality, scenario, example_dialogs, chat history, or world state. It does not access the network, browser, filesystem, or external services. Full user-message bodies are not emitted. Short assistant-message previews are included to help identify the opening greeting. Treat diagnostic output as private and review it before sharing.
 
-## Какие поля нас интересуют
+## Install in JanitorAI
 
-| Поле / проверка | Что выясняем |
-|---|---|
-| `context` и `context.chat` keys | Какие свойства реально передаются в текущем окружении |
-| `context.chat.contextLength` | Присутствует ли значение предполагаемой длины контекста; единицы и смысл пока не считаются подтверждёнными |
-| `context.chat.last_messages` | Состав и доступная глубина истории |
-| `message_count` против длины `last_messages` | Полная ли это история или ограниченное окно |
-| `context.character.first_message` | Доступно ли приветствие напрямую в текущей версии API |
-| Первое сообщение бота | Можно ли определить выбранный альтернативный старт по истории |
-| `AR_STATE_JSON` в ответах бота | Сохраняется ли блок в истории, даже если UI его не показывает |
-| Нулевые символы в ответах бота | Сохраняются ли невидимые Unicode-маркеры в истории |
-| `last_message` против последнего элемента `last_messages` | Совпадает ли представление последнего сообщения в двух полях |
+1. Do not replace the main AR World Engine with the diagnostic probe.
+2. Create a separate temporary Advanced Script named, for example, AR API Diagnostic Probe v1.1.
+3. Paste the complete contents of diagnostics/AR_API_Diagnostic_Probe.js.
+4. Assign the probe to the same test character as AR World Engine.
+5. If the interface allows script ordering, place the probe after the engine. Do not assume ordering; verify scenario values and Debug Panel output.
+6. Use a new Test Chat for a clean baseline. Preserve the old conversation for separate migration tests.
+7. Open Show Debug Panel and find lines prefixed with [AR API DIAG v1.1].
+8. Save the REPORT line without editing. Remove private values before sharing diagnostic output.
 
-## Как интерпретировать результаты
+If simultaneous scripts cause errors, repeat only the baseline API test with AR World Engine disabled. This separates the base context shape from changes made by the main engine.
 
-### Инициализация стартового сценария
+## Baseline context and greeting test
 
-- Если первое сообщение бота присутствует и `classified_opening` определяет ожидаемый вариант, можно использовать его как надёжный источник инициализации при первом ходе.
-- Если приветствие отсутствует уже при первом пользовательском сообщении, нельзя полагаться на `last_messages` для выбора стартового сценария. Тогда нужен другой явный идентификатор старта, передаваемый через доступное поле карточки или заранее определённую конфигурацию.
-- Если приветствие есть в новом чате, но пропадает из старой истории, `opening_id` должен сохраняться в состоянии, чтобы не сканировать весь разговор каждый раз.
+In a new Test Chat using opening #8 (the corridor opening):
 
-### Сохранение состояния
+1. Send a short neutral message and save the Debug Panel report.
+2. Wait for the model reply, then send a second short message.
+3. Save the second report. Check whether the prior assistant response appears in last_messages.
+4. Repeat in separate new chats using openings #1 and #4.
+5. Compare message_count with last_messages_length. A mismatch suggests the array may be a window, but measure the actual depth over additional turns.
+6. Compare character.first_message / first_mes with the first assistant message if both are present.
 
-- `state_start_markers_found > 0` и `valid_schema = true`: блок предыдущего ответа доступен скрипту и корректно разбирается. Отсутствие блока в обычном интерфейсе тогда означает лишь различие отображения и содержимого `last_messages`.
-- Маркеры отсутствуют и нулевых символов нет: предыдущий ответ не содержит проверяемого канала сохранения. Нужно исследовать, какой текст фактически вернулся модели и попал в историю.
-- Маркеров нет, но есть нулевые символы: возможно, используется скрытое кодирование; это проверяется отдельной декодирующей процедурой, а не по одному счётчику.
-- Маркеры есть, но `valid_schema = false`: проблема в формате, обрезании, лишнем тексте или изменении схемы JSON.
+## State JSON and old history
 
-### Контекст
+1. Obtain an assistant reply containing [AR_STATE_JSON] ... [/AR_STATE_JSON].
+2. On the next turn, inspect history_state_scan and state_versions_and_counts.
+3. Compare the visible chat UI with the messages exposed in last_messages.
+4. Repeat after the older reply is outside the visible UI region or collapsed by the interface.
 
-- `contextLength` сначала только записываем. Нельзя сразу считать, что оно равно доступному окну модели или оставшемуся количеству токенов.
-- Сравнение `message_count` и `last_messages_length` покажет, ограничивает ли платформа историю перед передачей скрипту.
-- Даже если `contextLength` доступен, для определения бюджета нужно сопоставить его с реальным лимитом выбранной модели и длиной фактически собранного промпта.
+If the marker remains in last_messages but is not visible in the UI, the UI and script-visible history are different representations. If it is absent, this proves only that the marker is absent from the array exposed on that run. It does not prove that no server-side record exists.
 
-## Ограничения
+## Reroll
 
-Зонд может только показать те поля и сообщения, которые JanitorAI передала скрипту. Он не может прочитать скрытые серверные записи, содержимое приватной БД платформы или фактический payload после всех внутренних преобразований, если они не представлены в `context`.
+1. Obtain a response with a known state block and save a diagnostic report.
+2. Reroll that response.
+3. After selecting the regenerated reply, send another message so the probe can inspect history after the operation.
+4. Compare message counts, the last ten messages, state blocks, versions, dates, and message indexes.
+5. Repeat with a response that omits a state block if that can be reliably produced.
 
-`console.log` предназначен для диагностики. Сам факт успешного выполнения зонда не доказывает, что модель соблюдает инструкции основного Advanced Script.
+Record whether last_messages exposes the selected swipe, all swipes, the original response, or another structure. Do not assume the swipe representation in advance.
 
-После завершения тестирования временный зонд можно отключить или удалить. Его не следует оставлять активным в постоянном рабочем чате.
+## Continue
+
+1. Obtain an ordinary reply and save a report.
+2. Use Continue.
+3. Send another message and compare history length, last_message, the last last_messages item, dates, and state blocks.
+4. Determine whether the continuation is a separate message, appended text, or a replacement of the last message.
+
+## Chat branching
+
+1. Create a branch from a point after a known state has already been produced.
+2. Send a short message in the branch.
+3. Compare exposed conversation identifiers (if any), message count, history beginning/end, and state blocks.
+4. Determine whether the branch inherits state at the branching point or later state.
+
+The probe cannot infer which UI action initiated a run unless JanitorAI exposes a confirmed field for that purpose. Record the operation manually in the experiment log.
+
+## Engine performance and 236 lore entries
+
+Probe v1.1 measures its own runtime only. It cannot reliably measure another Advanced Script's execution or inspect that script's private LORE array.
+
+For a valid measurement, add temporary instrumentation to the exact engine file installed in JanitorAI:
+
+- execution start;
+- after state restoration and normalization;
+- after primary lore activation;
+- after recursive lore activation;
+- after final scenario composition;
+- execution end.
+
+At these points also record LORE.length, candidate count, selected entries, inserted lore characters, and final scenario length. Repeat identical inputs and compare minimum, median, and maximum. This must be a separate diagnostic build and removed after testing.
+
+## Interpreting properties
+
+- contextLength is recorded as an observed field. Do not assume it is the model limit or remaining token budget.
+- last_messages contains only what JanitorAI exposed to the current script run.
+- first_message / first_mes availability must be confirmed on the live platform.
+- scenario contents depend on actual script ordering.
+- Message roles may use is_bot, is_user, role, or another representation. Preserve observed object keys and value types.
+- Zero-width characters alone do not prove a hidden state channel.
+- own_probe_runtime_ms measures only this probe.
+
+## Experiment log
+
+| # | Operation | Chat | message_count | last_messages_length | State blocks | State versions | Notes |
+|---|---|---|---:|---:|---:|---|---|
+| 1 | New chat, first request | A | | | | | |
+| 2 | Next turn | A | | | | | |
+| 3 | Reroll | A | | | | | |
+| 4 | Continue | A | | | | | |
+| 5 | Branch | B | | | | | |
+| 6 | Old state outside visible UI | A | | | | | |
+
+## Stage 0 completion criteria
+
+- Real context, chat, and character reports are saved for at least the first and second turn.
+- message_count and last_messages_length are compared on conversations with increasing history length.
+- Reroll, Continue, and branch outcomes are recorded separately.
+- Presence and integrity of older state blocks are checked.
+- Main engine performance is measured using instrumentation inside the exact installed build.
+- Final documentation separates confirmed observations, hypotheses, and limitations.
+
+Disable the temporary probe after testing. Do not leave it active in a normal roleplay chat.
