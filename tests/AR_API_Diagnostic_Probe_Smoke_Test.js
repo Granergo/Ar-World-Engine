@@ -18,7 +18,7 @@ function run(name, context) {
   if (!reportLine) throw new Error(name + ': report missing');
   const report = JSON.parse(reportLine.slice(reportLine.indexOf('REPORT:') + 7).trim());
   if (JSON.stringify(context) !== before) throw new Error(name + ': probe mutated context');
-  if (report.probe !== 'AR_API_Diagnostic_Probe_v1.1') throw new Error(name + ': wrong probe version');
+  if (report.probe !== 'AR_API_Diagnostic_Probe_v1.2') throw new Error(name + ': wrong probe version');
   if (!logs.some((line) => line.endsWith('END'))) throw new Error(name + ': end marker missing');
   return report;
 }
@@ -51,7 +51,7 @@ const context = {
     name: 'Ar',
     first_message: 'In a modern metropolis, you follow a strange girl through an impossible corridor into the Steppe; the corridor vanishes.',
     personality: 'base personality',
-    scenario: '[AR WORLD ENGINE]\n[AR LORE: Steppe]\nAR_STATE_1_ASPECT_V13_3_2_COMPACT',
+    scenario: '[AR WORLD ENGINE]\n[AR LORE: Steppe]\nMANDATORY SAVE CONTRACT: emit a complete state block.\nFINAL OUTPUT REQUIREMENT: end with the ledger.\n' + canonicalBlock + '\n[AR RECURSIVELY ACTIVATED LORE]\nSteppe lore\n[/AR RECURSIVELY ACTIVATED LORE]',
     example_dialogs: ''
   },
   chat: {
@@ -84,8 +84,41 @@ assert(report.opening_detection.classified_opening === 'steppe_corridor', 'corri
 assert(report.history_state_scan.messages_with_zero_width_count === 1, 'zero-width message not detected');
 assert(report.history_state_scan.assistant_zero_width_characters_total === 0, 'user zero-width character incorrectly counted as assistant');
 assert(report.injected_context_snapshot.ar_lore_marker_count === 1, 'lore marker count mismatch');
+
+assert(report.scenario_contract_inspection.contract_markers.mandatory_save_contract_present === true, 'mandatory save contract not detected in scenario');
+assert(report.scenario_contract_inspection.contract_markers.final_output_requirement_present === true, 'final output requirement not detected in scenario');
+assert(report.scenario_contract_inspection.ordering.both_contracts_before_state_start === true, 'contract/state ordering incorrect');
+assert(report.scenario_contract_inspection.injected_state_block.complete === true, 'injected scenario state block incomplete');
+assert(report.scenario_contract_inspection.injected_state_block.json_parse_success === true, 'injected scenario state JSON invalid');
+assert(report.scenario_contract_inspection.injected_state_block.canonical_restore_shape_valid === true, 'injected scenario state shape rejected');
+assert(report.scenario_contract_inspection.injected_state_block.version === 'AR_STATE_1_ASPECT_V13_3_2_COMPACT', 'injected scenario state version mismatch');
+assert(report.scenario_contract_inspection.injected_state_block.npc_ids.includes('opening-steppe-girl'), 'opening NPC missing from injected scenario state');
+assert(report.scenario_contract_inspection.injected_state_block.opening_npc_aspect_state.awakening === 'awakened', 'opening NPC Aspect state not inspected');
+assert(report.scenario_contract_inspection.recursive_lore_after_state === true, 'recursive lore after injected state not detected');
+assert(report.scenario_contract_inspection.scenario_tail_excerpt.length <= 2000, 'scenario tail excerpt exceeds 2000 characters');
+assert(report.scenario_contract_inspection.scenario_tail_excerpt.includes('[/AR RECURSIVELY ACTIVATED LORE]'), 'scenario tail excerpt does not include the scenario suffix');
+
 assert(report.property_inventory.chat_properties.some((item) => item.key === 'last_messages' && item.type === 'array'), 'chat property inventory incomplete');
 assert(report.measurement_limits.engine_runtime_measured === false, 'probe incorrectly claims engine timing');
+
+
+const absentContractContext = {
+  character: { scenario: 'Base scenario only.' },
+  chat: { last_messages: [] }
+};
+const absentContractReport = run('scenario-without-engine-injection', absentContractContext);
+assert(absentContractReport.scenario_contract_inspection.contract_markers.mandatory_save_contract_present === false, 'missing mandatory contract reported as present');
+assert(absentContractReport.scenario_contract_inspection.contract_markers.final_output_requirement_present === false, 'missing final requirement reported as present');
+assert(absentContractReport.scenario_contract_inspection.injected_state_block.complete === false, 'missing injected state reported as complete');
+
+const badInjectedScenarioContext = {
+  character: { scenario: 'MANDATORY SAVE CONTRACT\nFINAL OUTPUT REQUIREMENT\n[AR_STATE_JSON]{bad-json}[/AR_STATE_JSON]' },
+  chat: { last_messages: [] }
+};
+const badInjectedScenarioReport = run('malformed-injected-scenario-ledger', badInjectedScenarioContext);
+assert(badInjectedScenarioReport.scenario_contract_inspection.injected_state_block.complete === true, 'malformed scenario block markers not detected');
+assert(badInjectedScenarioReport.scenario_contract_inspection.injected_state_block.json_parse_success === false, 'malformed scenario JSON incorrectly parsed');
+assert(badInjectedScenarioReport.scenario_contract_inspection.ordering.both_contracts_before_state_start === true, 'malformed fixture contract order not detected');
 
 const rootAspectContext = {
   character: { scenario: '' },
@@ -126,4 +159,4 @@ for (const [expected, greeting] of openingFixtures) {
   assert(fixtureReport.opening_detection.classified_opening === expected, expected + ' classified incorrectly');
 }
 
-console.log('AR API Diagnostic Probe v1.1 smoke tests passed: 12 checks.');
+console.log('AR API Diagnostic Probe v1.2 smoke tests passed.');
