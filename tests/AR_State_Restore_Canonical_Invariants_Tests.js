@@ -91,6 +91,8 @@ cases.push(run('Lila alias merges into canonical opening girl and restores immut
     if(n.current_location==='unknown') e.push('legacy location alias not migrated');
     if(s.scene.active_speakers.includes('lila_01')) e.push('legacy scene ID remains');
     if(!s.scene.active_speakers.includes('opening-steppe-girl')) e.push('scene speaker ID not canonicalized');
+    if(s.scene.current_speaker!=='opening-steppe-girl') e.push('current speaker ID not canonicalized');
+    if(!s.scene.nearby_npcs.includes('opening-steppe-girl')) e.push('nearby NPC ID not canonicalized');
   }
 }));
 cases.push(run('empty generated NPC list cannot delete canonical opening character',makeState([]),{

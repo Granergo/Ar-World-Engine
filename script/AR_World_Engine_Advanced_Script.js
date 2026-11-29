@@ -526,7 +526,7 @@ function normalizeState(s, openingId) {
   if (openingId === "steppe_corridor") {
     function canonicalRef(value) {
       var k = normalize(value);
-      return ({ "lila 01":"opening-steppe-girl", "corridor girl":"opening-steppe-girl",
+      return ({ "lila":"opening-steppe-girl", "lila 01":"opening-steppe-girl", "corridor girl":"opening-steppe-girl",
         "steppe girl":"opening-steppe-girl", "opening girl":"opening-steppe-girl",
         "opening steppe girl":"opening-steppe-girl", "girl 01":"opening-steppe-girl" })[k] || value;
     }
