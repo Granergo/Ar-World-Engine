@@ -1,7 +1,7 @@
 "use worker";
 /*
 AR WORLD ENGINE for JanitorAI Advanced Scripts
-Build: 1.3.3.2-STAGE0-ENGINE-HISTORY-PARITY-V2
+Build: 1.3.3.2-STAGE0-MINIMAL-SAVE-EXPERIMENT-V1
 User configuration:
 - Visible JSON state block
 - English lore triggers
@@ -23,6 +23,11 @@ var CFG = {
   MAX_LORE_CHARS: 16000,
   MAX_GRAPH_DEPTH: 3,
   DEBUG: true,
+  MINIMAL_SAVE_EXPERIMENT: true,
+  MINIMAL_SAVE_VERSION: "AR_MINIMAL_SAVE_V1",
+  MINIMAL_SAVE_MARKER: "AR-MINI-OK-8",
+  MINIMAL_SAVE_START: "[AR_MINIMAL_STATE]",
+  MINIMAL_SAVE_END: "[/AR_MINIMAL_STATE]",
   STATE_START: "[AR_STATE_JSON]",
   STATE_END: "[/AR_STATE_JSON]"
 };
@@ -61,6 +66,74 @@ function extractState(messages) {
     } catch (e) {}
   }
   return null;
+}
+function scanMinimalSaveHistory(messages) {
+  var report = {
+    assistant_messages_with_marker: 0,
+    complete_blocks: 0,
+    valid_blocks: 0,
+    invalid_blocks: 0,
+    incomplete_blocks: 0,
+    latest_valid_state: null,
+    latest_valid_message_index: null
+  };
+  function countToken(text, token) {
+    var count = 0, pos = 0;
+    while ((pos = text.indexOf(token, pos)) >= 0) {
+      count++;
+      pos += token.length;
+    }
+    return count;
+  }
+  for (var i = 0; i < messages.length; i++) {
+    var message = messages[i] || {};
+    if (message.is_bot === false || message.is_user === true) continue;
+    var text = str(message.message);
+    if (text.indexOf(CFG.MINIMAL_SAVE_START) < 0 && text.indexOf(CFG.MINIMAL_SAVE_END) < 0) continue;
+    report.assistant_messages_with_marker++;
+    var startCount = countToken(text, CFG.MINIMAL_SAVE_START);
+    var endCount = countToken(text, CFG.MINIMAL_SAVE_END);
+    var start = text.indexOf(CFG.MINIMAL_SAVE_START);
+    var end = start >= 0 ? text.indexOf(CFG.MINIMAL_SAVE_END, start + CFG.MINIMAL_SAVE_START.length) : -1;
+    if (startCount !== 1 || endCount !== 1 || start < 0 || end < 0) {
+      if (start >= 0 && end < 0) report.incomplete_blocks++;
+      else report.invalid_blocks++;
+      continue;
+    }
+    report.complete_blocks++;
+    if (text.slice(end + CFG.MINIMAL_SAVE_END.length).trim()) {
+      report.invalid_blocks++;
+      continue;
+    }
+    var parsed;
+    try {
+      parsed = JSON.parse(text.slice(start + CFG.MINIMAL_SAVE_START.length, end).trim());
+    } catch (e) {
+      report.invalid_blocks++;
+      continue;
+    }
+    var keys = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? Object.keys(parsed).sort().join("|") : "";
+    var expectedKeys = ["marker", "turn", "version"].join("|");
+    var valid = keys === expectedKeys &&
+      parsed.version === CFG.MINIMAL_SAVE_VERSION &&
+      parsed.marker === CFG.MINIMAL_SAVE_MARKER &&
+      typeof parsed.turn === "number" &&
+      Math.floor(parsed.turn) === parsed.turn &&
+      parsed.turn >= 0 && parsed.turn <= 999999;
+    if (!valid) {
+      report.invalid_blocks++;
+      continue;
+    }
+    report.valid_blocks++;
+    report.latest_valid_state = {
+      version: parsed.version,
+      turn: parsed.turn,
+      marker: parsed.marker
+    };
+    report.latest_valid_message_index = i;
+  }
+  return report;
 }
 function extractStateLedgers(messages) {
   var out=[];
@@ -883,11 +956,13 @@ function stateSummary(s) {
     npcs:s.npcs
   };
 }
-function autonomyInstructions(openingId) {
+function autonomyInstructions(openingId, minimalSaveTurn) {
   var rules = [
     "[AR WORLD ENGINE: COMPACT SIMULATION RULES]",
     "Canon in activated lore outranks improvisation. Unknown facts remain unknown; loaded lore is not automatically known to NPCs or the player.",
-    "MANDATORY SAVE CONTRACT: The actual assistant reply is incomplete unless it ends with one updated state block using the exact start/end delimiters shown around the ledger in the supplied context. Write the delimiters and full compact JSON into the reply itself; having a state block in the injected scenario or debug context does NOT count. Never omit, summarize, hide, or put the block in a Markdown code fence. Preserve all unchanged fields and values; update only changes supported by this turn. The block must contain valid JSON with the existing schema and version.",
+    (CFG.MINIMAL_SAVE_EXPERIMENT
+      ? "MINIMAL SAVE CONTRACT: This diagnostic build tests only a tiny persistence record. End every assistant reply with one [AR_MINIMAL_STATE] block containing exactly three JSON keys: version, turn, marker. Use version \"" + CFG.MINIMAL_SAVE_VERSION + "\" and marker \"" + CFG.MINIMAL_SAVE_MARKER + "\" exactly. Set turn to the seed turn shown below plus one; the first reply must use turn 1. Do not add keys, use Markdown fences, or output [AR_STATE_JSON]."
+      :     "MANDATORY SAVE CONTRACT: The actual assistant reply is incomplete unless it ends with one updated state block using the exact start/end delimiters shown around the ledger in the supplied context. Write the delimiters and full compact JSON into the reply itself; having a state block in the injected scenario or debug context does NOT count. Never omit, summarize, hide, or put the block in a Markdown code fence. Preserve all unchanged fields and values; update only changes supported by this turn. The block must contain valid JSON with the existing schema and version."),
     "Run a causal living world: NPCs work, rest, travel, pursue goals, conceal information, disagree and make mistakes according to their resources, beliefs, personality, culture and knowledge. Off-screen events advance only when time and circumstances support them. Do not narrate the player's thoughts or unperformed actions.",
     "Track time and day count from actions and elapsed time; do not jump time without cause. Weather changes gradually and independently of location. A destination is not reached until arrival is narrated. Keep region, settlement type/name and exact location distinct.",
     "Update scene speakers, listeners, nearby NPCs, threats, goals and unresolved events from what actually occurs. Absent characters cannot hear or react. Reuse each NPC's exact ID; never transfer memories, language ability, relationships, possessions, injuries or appearance between people. Keep base appearance stable; record temporary changes separately. Track no more than 8 relevant NPCs.",
@@ -903,8 +978,12 @@ function autonomyInstructions(openingId) {
     rules.push("OPENING GIRL: the corridor girl is an awakened Secret Aspect owner, but the player does not know this. Preserve her identity, Human Language fluency and unexplained access to a pre-existing corridor. Her name and mastery remain unknown.");
     rules.push("CANONICAL OPENING NPC ID: Serialize this girl with npc_id exactly \"opening-steppe-girl\" on every turn. A learned display name such as Lila belongs in name, never in npc_id. Legacy IDs such as lila_01 are input aliases only. Never downgrade her aspect_condition, Secret Aspect type, awakened stage, confirmed ownership, hidden disclosure, permanent mark, or Human Language fluency.");
   }
-  rules.push("STATE VERSION OUTPUT: The final JSON version must match the current version in the injected state block, not an older version copied from chat history.");
-  rules.push("FINAL OUTPUT REQUIREMENT: Put normal roleplay first. Then, as the final content of the actual assistant message, reproduce the state block using the exact opening and closing delimiters supplied in the context, with the complete updated compact JSON object between them. Do not place any text after the closing delimiter. This is the persistence record read on the next turn; without it, state changes may be lost. Do not expose narrator-only secrets in normal prose, but preserve the full state ledger inside this required block.");
+  if (CFG.MINIMAL_SAVE_EXPERIMENT) {
+    rules.push("MINIMAL SAVE FINAL OUTPUT: Put normal roleplay first. The final non-whitespace content of the actual assistant message must be exactly one [AR_MINIMAL_STATE] block with valid JSON and no text after the closing delimiter. The turn value must be the injected seed turn plus one. This tiny record is the only save output for this diagnostic experiment.");
+  } else {
+    rules.push("STATE VERSION OUTPUT: The final JSON version must match the current version in the injected state block, not an older version copied from chat history.");
+    rules.push("FINAL OUTPUT REQUIREMENT: Put normal roleplay first. Then, as the final content of the actual assistant message, reproduce the state block using the exact opening and closing delimiters supplied in the context, with the complete updated compact JSON object between them. Do not place any text after the closing delimiter. This is the persistence record read on the next turn; without it, state changes may be lost. Do not expose narrator-only secrets in normal prose, but preserve the full state ledger inside this required block.");
+  }
   return rules.join("\n");
 }
 (function main(){
@@ -920,16 +999,29 @@ function autonomyInstructions(openingId) {
   if (!currentUserText) currentUserText = str(chat.last_message);
   var historyUserTexts = userMessages.slice(0,-1).slice(-2).map(function(m){return str(m.message);});
   var restoredState = extractState(messages);
+  var minimalSaveHistory = scanMinimalSaveHistory(messages);
+  var restoredMinimalSave = minimalSaveHistory.latest_valid_state;
+  var minimalSaveSeedTurn = restoredMinimalSave ? restoredMinimalSave.turn : 0;
   var openingId = resolveOpeningId(context.character, messages, restoredState);
   var previous=enforceStickyAspectFacts(normalizeState(restoredState, openingId), messages, openingId);
   var messageCount=Number(chat.message_count || messages.length || 0);
   var lore=activateLore(currentUserText,historyUserTexts,previous,messageCount);
-  var stateJson=JSON.stringify(stateSummary(previous));
-  var instructions=autonomyInstructions(openingId);
-  context.character.scenario += "\n\n"+instructions+"\n\n"+CFG.STATE_START+"\n"+stateJson+"\n"+CFG.STATE_END+"\n";
+  var stateJson=CFG.MINIMAL_SAVE_EXPERIMENT ? "" : JSON.stringify(stateSummary(previous));
+  var minimalSaveSeedJson = JSON.stringify({
+    version: CFG.MINIMAL_SAVE_VERSION,
+    turn: minimalSaveSeedTurn,
+    marker: CFG.MINIMAL_SAVE_MARKER
+  });
+  var instructions=autonomyInstructions(openingId, minimalSaveSeedTurn);
+  context.character.scenario += "\n\n"+instructions+"\n";
   if(lore.text) context.character.scenario += "\n[AR RECURSIVELY ACTIVATED LORE]\n"+lore.text+"\n[/AR RECURSIVELY ACTIVATED LORE]\n";
+  if(CFG.MINIMAL_SAVE_EXPERIMENT) {
+    context.character.scenario += "\n"+CFG.MINIMAL_SAVE_START+"\n"+minimalSaveSeedJson+"\n"+CFG.MINIMAL_SAVE_END;
+  } else {
+    context.character.scenario += "\n\n"+CFG.STATE_START+"\n"+stateJson+"\n"+CFG.STATE_END+"\n";
+  }
   if(CFG.DEBUG && typeof console!=="undefined" && console.log) {
-    console.log("[AR Engine] direct="+lore.direct+" history="+lore.history+" active="+lore.count+" chars="+lore.chars+" state="+(restoredState?"restored":"initialized")+" opening="+openingId);
+    console.log("[AR Engine] direct="+lore.direct+" history="+lore.history+" active="+lore.count+" chars="+lore.chars+" state="+(restoredState?"restored":"initialized")+" minimal_save="+(restoredMinimalSave?"restored":"seeded")+" turn="+minimalSaveSeedTurn+" opening="+openingId);
 
     // Stage 0 trace: observe the engine's own decisions without emitting private
     // narrative text, changing state, or changing prompt composition.
@@ -978,6 +1070,9 @@ function autonomyInstructions(openingId) {
     var traceStateStart = traceScenario.lastIndexOf(CFG.STATE_START);
     var traceStateEnd = traceStateStart >= 0
       ? traceScenario.indexOf(CFG.STATE_END, traceStateStart + CFG.STATE_START.length) : -1;
+    var traceMinimalSaveStart = traceScenario.lastIndexOf(CFG.MINIMAL_SAVE_START);
+    var traceMinimalSaveEnd = traceMinimalSaveStart >= 0
+      ? traceScenario.indexOf(CFG.MINIMAL_SAVE_END, traceMinimalSaveStart + CFG.MINIMAL_SAVE_START.length) : -1;
     var traceFinalInstructionIndex = traceScenario.indexOf("FINAL OUTPUT REQUIREMENT");
     var traceMandatoryIndex = traceScenario.indexOf("MANDATORY SAVE CONTRACT");
     var traceRecursiveIndex = traceScenario.lastIndexOf("[AR RECURSIVELY ACTIVATED LORE]");
@@ -1024,7 +1119,7 @@ function autonomyInstructions(openingId) {
 
     var traceReport = {
       trace: "AR_ENGINE_TRACE_V2",
-      build: "1.3.3.2-STAGE0-ENGINE-HISTORY-PARITY-V2",
+      build: "1.3.3.2-STAGE0-MINIMAL-SAVE-EXPERIMENT-V1",
       timestamp_ms: (typeof Date !== "undefined" && Date.now) ? Date.now() : null,
       input: {
         message_count: chat.message_count === undefined ? null : chat.message_count,
@@ -1045,7 +1140,17 @@ function autonomyInstructions(openingId) {
         restored_state_version: restoredState && restoredState.version ? restoredState.version : null,
         restored_opening_flags: traceOpeningFlags,
         opening_source_selected: traceOpeningSource,
-        resolved_opening_id: openingId
+        resolved_opening_id: openingId,
+        minimal_save_state_found: !!restoredMinimalSave,
+        minimal_save_seed_turn: minimalSaveSeedTurn,
+        minimal_save_restored_turn: restoredMinimalSave ? restoredMinimalSave.turn : null,
+        minimal_save_assistant_messages_with_marker: minimalSaveHistory.assistant_messages_with_marker,
+        minimal_save_complete_blocks_in_history: minimalSaveHistory.complete_blocks,
+        minimal_save_valid_blocks_in_history: minimalSaveHistory.valid_blocks,
+        minimal_save_invalid_blocks_in_history: minimalSaveHistory.invalid_blocks,
+        minimal_save_incomplete_blocks_in_history: minimalSaveHistory.incomplete_blocks,
+        minimal_save_latest_valid_message_index: minimalSaveHistory.latest_valid_message_index,
+        canonical_state_persistence_suspended: !!CFG.MINIMAL_SAVE_EXPERIMENT
       },
       normalized_state: {
         region: previous.world ? previous.world.current_region : null,
@@ -1063,9 +1168,16 @@ function autonomyInstructions(openingId) {
         recursive_lore_present: traceRecursiveIndex >= 0,
         recursive_lore_index: traceRecursiveIndex >= 0 ? traceRecursiveIndex : null,
         recursive_lore_chars: lore.text ? lore.text.length : 0,
-        generated_state_json_length: stateJson.length
+        canonical_state_block_injected: !CFG.MINIMAL_SAVE_EXPERIMENT,
+        generated_state_json_length: stateJson.length,
+        minimal_save_block_start_index: traceMinimalSaveStart >= 0 ? traceMinimalSaveStart : null,
+        minimal_save_block_end_index: traceMinimalSaveEnd >= 0 ? traceMinimalSaveEnd : null,
+        minimal_save_seed_json_length: minimalSaveSeedJson.length,
+        suffix_after_minimal_save_end_length: traceMinimalSaveEnd >= 0
+          ? traceScenario.length - (traceMinimalSaveEnd + CFG.MINIMAL_SAVE_END.length) : null
       }
     };
-    console.log("[AR ENGINE TRACE v2] REPORT: " + JSON.stringify(traceReport));
+    traceReport.trace = "AR_ENGINE_TRACE_V3";
+    console.log("[AR ENGINE TRACE v3] REPORT: " + JSON.stringify(traceReport));
   }
 })();
