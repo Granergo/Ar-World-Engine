@@ -73,6 +73,7 @@ add('latest valid assistant record is restored and becomes the next seed', [
   { is_bot: false, message: 'Second user action.' }
 ], (r, e) => {
   if (r.seed.turn !== 1) e.push('expected restored seed turn 1, got ' + r.seed.turn);
+  if (r.scenario.indexOf('required output turn is exactly 2') < 0) e.push('next expected turn was not stated explicitly');
   if (r.trace.restoration.minimal_save_state_found !== true) e.push('valid assistant block was not restored');
   if (r.trace.restoration.minimal_save_restored_turn !== 1) e.push('restored turn not reported');
   if (r.trace.restoration.minimal_save_valid_blocks_in_history !== 1) e.push('valid block count mismatch');
@@ -127,6 +128,42 @@ add('newer malformed save does not erase the last valid save', [
   if (r.seed.turn !== 2) e.push('last valid save was not retained');
   if (r.trace.restoration.minimal_save_valid_blocks_in_history !== 1) e.push('valid history block count mismatch');
   if (r.trace.restoration.minimal_save_incomplete_blocks_in_history !== 1) e.push('incomplete block count mismatch');
+});
+
+
+add('sequential assistant records 1, 2, 3 produce no sequence mismatch', [
+  { is_bot: true, message: greeting },
+  { is_bot: false, message: 'First action.' },
+  { is_bot: true, message: block(1) },
+  { is_bot: false, message: 'Second action.' },
+  { is_bot: true, message: block(2) },
+  { is_bot: false, message: 'Third action.' },
+  { is_bot: true, message: block(3) },
+  { is_bot: false, message: 'Fourth action.' }
+], (r, e) => {
+  if (r.seed.turn !== 3) e.push('latest sequential turn was not restored');
+  if (r.trace.restoration.minimal_save_valid_blocks_in_history !== 3) e.push('expected three valid records');
+  if (r.trace.restoration.minimal_save_sequence_mismatches !== 0) e.push('valid 1-2-3 sequence was flagged');
+  if (r.trace.restoration.minimal_save_expected_next_turn !== 4) e.push('next expected turn should be 4');
+});
+
+add('repeated or skipped counters are accepted as records but flagged diagnostically', [
+  { is_bot: true, message: greeting },
+  { is_bot: false, message: 'First action.' },
+  { is_bot: true, message: block(1) },
+  { is_bot: false, message: 'Second action.' },
+  { is_bot: true, message: block(1) },
+  { is_bot: false, message: 'Third action.' },
+  { is_bot: true, message: block(4) },
+  { is_bot: false, message: 'Fourth action.' }
+], (r, e) => {
+  if (r.seed.turn !== 4) e.push('latest structurally valid turn was not restored');
+  if (r.trace.restoration.minimal_save_sequence_mismatches !== 2) e.push('repeat/skip sequence mismatch count incorrect');
+  const details = r.trace.restoration.minimal_save_sequence_mismatch_details;
+  if (details.length !== 2 || details[0].expected_turn !== 2 || details[0].observed_turn !== 1 ||
+      details[1].expected_turn !== 2 || details[1].observed_turn !== 4) {
+    e.push('sequence mismatch details incorrect');
+  }
 });
 
 console.log(JSON.stringify({
