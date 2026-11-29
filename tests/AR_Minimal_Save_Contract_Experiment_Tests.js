@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const script = fs.readFileSync(path.join(__dirname, '..', 'script', 'AR_World_Engine_Advanced_Script.js'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '..', 'experiments', 'AR_World_Engine_Minimal_Save_Experiment.js'), 'utf8');
 const START = '[AR_MINIMAL_STATE]';
 const END = '[/AR_MINIMAL_STATE]';
 const VERSION = 'AR_MINIMAL_SAVE_V1';
