@@ -18,6 +18,10 @@ jobs:
           node-version: 20
       - name: Check Advanced Script syntax
         run: node --check script/AR_World_Engine_Advanced_Script.js
+      - name: Check diagnostic probe syntax
+        run: node --check diagnostics/AR_API_Diagnostic_Probe.js
+      - name: Run API diagnostic probe smoke tests
+        run: node tests/AR_API_Diagnostic_Probe_Smoke_Test.js
       - name: Run Aspect integration smoke tests
         run: node tests/AR_Aspect_Integrated_Smoke_Tests.js
       - name: Run opening scenario tests
