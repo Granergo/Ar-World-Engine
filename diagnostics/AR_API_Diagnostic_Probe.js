@@ -1,7 +1,7 @@
 "use worker";
 /*
  * AR World Engine — JanitorAI Advanced Script API Diagnostic Probe
- * Version: 1.1
+ * Version: 1.2
  *
  * Read-only: does not modify character fields, chat history, or world state.
  * Does not use network, filesystem, storage, or external services.
@@ -15,7 +15,7 @@
  */
 (function main() {
   var startedAt = (typeof Date !== "undefined" && Date.now) ? Date.now() : 0;
-  var PREFIX = "[AR API DIAG v1.1] ";
+  var PREFIX = "[AR API DIAG v1.2] ";
   var STATE_START = "[AR_STATE_JSON]";
   var STATE_END = "[/AR_STATE_JSON]";
   var EXPECTED_VERSION = "AR_STATE_1_ASPECT_V13_3_2_COMPACT";
@@ -175,6 +175,93 @@
     };
   }
 
+
+  function inspectInjectedScenario(scenario) {
+    scenario = typeof scenario === "string" ? scenario : "";
+    var mandatoryToken = "MANDATORY SAVE CONTRACT";
+    var finalToken = "FINAL OUTPUT REQUIREMENT";
+    var mandatoryIndex = scenario.indexOf(mandatoryToken);
+    var finalIndex = scenario.indexOf(finalToken);
+    var stateStartIndex = scenario.lastIndexOf(STATE_START);
+    var stateEndIndex = stateStartIndex >= 0
+      ? scenario.indexOf(STATE_END, stateStartIndex + STATE_START.length) : -1;
+    var complete = stateStartIndex >= 0 && stateEndIndex >= 0;
+    var rawJson = complete
+      ? scenario.slice(stateStartIndex + STATE_START.length, stateEndIndex).trim() : "";
+    var parsed = null;
+    var parseError = null;
+    if (complete) {
+      try { parsed = JSON.parse(rawJson); }
+      catch (e) { parseError = String(e && e.message ? e.message : e); }
+    }
+
+    var isObject = !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
+    var npcs = isObject && Array.isArray(parsed.npcs) ? parsed.npcs : [];
+    var openingNpc = null;
+    for (var i = 0; i < npcs.length; i++) {
+      if (npcs[i] && npcs[i].npc_id === "opening-steppe-girl") {
+        openingNpc = npcs[i];
+        break;
+      }
+    }
+    var aspect = openingNpc && openingNpc.aspect_state && typeof openingNpc.aspect_state === "object"
+      ? openingNpc.aspect_state : null;
+    var suffixStart = complete ? stateEndIndex + STATE_END.length : -1;
+    var suffix = suffixStart >= 0 ? scenario.slice(suffixStart) : "";
+    var tailLimit = 2000;
+    var tailStart = Math.max(0, scenario.length - tailLimit);
+    var tail = scenario.slice(tailStart);
+
+    return {
+      scenario_length: scenario.length,
+      tail_excerpt_limit: tailLimit,
+      tail_excerpt_start_index: tailStart,
+      tail_excerpt_length: tail.length,
+      scenario_tail_excerpt: tail,
+      contract_markers: {
+        mandatory_save_contract_present: mandatoryIndex >= 0,
+        mandatory_save_contract_index: mandatoryIndex >= 0 ? mandatoryIndex : null,
+        final_output_requirement_present: finalIndex >= 0,
+        final_output_requirement_index: finalIndex >= 0 ? finalIndex : null
+      },
+      ordering: {
+        mandatory_before_final: mandatoryIndex >= 0 && finalIndex >= 0 && mandatoryIndex < finalIndex,
+        final_before_state_start: finalIndex >= 0 && stateStartIndex >= 0 && finalIndex < stateStartIndex,
+        mandatory_before_state_start: mandatoryIndex >= 0 && stateStartIndex >= 0 && mandatoryIndex < stateStartIndex,
+        both_contracts_before_state_start: mandatoryIndex >= 0 && finalIndex >= 0 &&
+          stateStartIndex >= 0 && mandatoryIndex < stateStartIndex && finalIndex < stateStartIndex
+      },
+      injected_state_block: {
+        start_marker_found: stateStartIndex >= 0,
+        end_marker_found: stateEndIndex >= 0,
+        complete: complete,
+        start_index: stateStartIndex >= 0 ? stateStartIndex : null,
+        end_index: stateEndIndex >= 0 ? stateEndIndex : null,
+        json_length: rawJson.length,
+        json_parse_success: !!parsed,
+        parse_error: parseError,
+        version: isObject && parsed.version !== undefined ? parsed.version : null,
+        root_keys: isObject ? keysOf(parsed) : [],
+        has_world_object: isObject && !!parsed.world && typeof parsed.world === "object",
+        has_scene_object: isObject && !!parsed.scene && typeof parsed.scene === "object",
+        has_npcs_array: isObject && Array.isArray(parsed.npcs),
+        canonical_restore_shape_valid: isObject && !!parsed.world && !!parsed.scene && Array.isArray(parsed.npcs),
+        npc_ids: npcs.slice(0, 12).map(function (npc) {
+          return npc && (npc.npc_id || npc.id) ? (npc.npc_id || npc.id) : "<id-missing>";
+        }),
+        opening_npc_aspect_state: aspect ? {
+          type: aspect.type === undefined ? null : aspect.type,
+          ownership: aspect.ownership === undefined ? null : aspect.ownership,
+          awakening: aspect.awakening === undefined ? null : aspect.awakening,
+          disclosure: aspect.disclosure === undefined ? null : aspect.disclosure
+        } : null
+      },
+      suffix_after_state_end_length: suffix.length,
+      recursive_lore_after_state: suffix.indexOf("[AR RECURSIVELY ACTIVATED LORE]") >= 0,
+      note: "Scenario inspection is a snapshot. It cannot prove which script ran first unless compared in separate Test Chat runs."
+    };
+  }
+
   function inspectMessage(message, index) {
     var text = messageText(message);
     var role = roleOf(message);
@@ -275,6 +362,7 @@
     var firstAssistantText = messageText(firstAssistant);
     var lastBotState = lastAssistant ? inspectState(messageText(lastAssistant)) : null;
     var scenarioState = inspectState(scenario);
+    var scenarioContractInspection = inspectInjectedScenario(scenario);
 
     var importantPaths = [
       ["chat", "last_message"], ["chat", "last_messages"], ["chat", "message_count"],
@@ -303,7 +391,7 @@
     });
 
     var report = {
-      probe: "AR_API_Diagnostic_Probe_v1.1",
+      probe: "AR_API_Diagnostic_Probe_v1.2",
       timestamp_utc: (typeof Date !== "undefined" && Date.prototype.toISOString) ? new Date().toISOString() : null,
       context: { type: typeOf(context), keys: keysOf(context) },
       chat: {
@@ -368,6 +456,7 @@
         requested_version_found: assistantMessages.some(function (m) { return messageText(m).indexOf(EXPECTED_VERSION) !== -1; }),
         history_scope_warning: "Only messages exposed in context.chat.last_messages are inspected. Omitted server-side history is not observable here."
       },
+      scenario_contract_inspection: scenarioContractInspection,
       injected_context_snapshot: {
         note: "Snapshot reflects character fields when this probe ran. Ordering relative to other scripts must be verified in Test Chat.",
         scenario_state_blocks: scenarioState.complete_blocks,
